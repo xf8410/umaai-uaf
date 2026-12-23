@@ -13,7 +13,8 @@ impl UafGame {
             let tier = (self.uaf.color_level_total(color) / 50) as u8;
             if tier > self.uaf.buff_activated[ci] {
                 let delta = tier - self.uaf.buff_activated[ci];
-                self.uaf.buff_num[ci] = self.uaf.buff_num[ci].saturating_add(delta.saturating_mul(2));
+                self.uaf.buff_num[ci] =
+                    self.uaf.buff_num[ci].saturating_add(delta.saturating_mul(2));
                 self.uaf.buff_activated[ci] = tier;
             }
         }

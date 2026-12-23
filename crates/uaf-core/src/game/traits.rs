@@ -7,7 +7,9 @@ use rand::Rng;
 use rand::rngs::StdRng;
 use umaai_core::gamedata::EventData;
 use umasim::game::base::BasePerson;
-use umasim::game::{Game, StageId, SupportCard, Trainer, TrainingBasicTable, TrainingValueSource, Uma};
+use umasim::game::{
+    Game, StageId, SupportCard, Trainer, TrainingBasicTable, TrainingValueSource, Uma,
+};
 
 use super::{Action, Stage, UafGame, Xiangtan};
 use crate::MAX_TURN;
@@ -164,7 +166,13 @@ mod root_rng_tests {
             persons: vec![],
             stage: Stage::Train,
             uaf: UafState {
-                training_color: [Color::Blue, Color::Red, Color::Yellow, Color::Blue, Color::Red],
+                training_color: [
+                    Color::Blue,
+                    Color::Red,
+                    Color::Yellow,
+                    Color::Blue,
+                    Color::Red,
+                ],
                 xiangtan_remain: 3,
                 ..UafState::default()
             },
@@ -217,7 +225,9 @@ mod root_rng_tests {
         let action = actions[best_idx];
 
         let mut missing = root.clone();
-        let err = missing.apply_root_action(&action, &mut decision).unwrap_err();
+        let err = missing
+            .apply_root_action(&action, &mut decision)
+            .unwrap_err();
         assert!(err.to_string().contains("set_rule_master"));
         assert_eq!(missing, root);
 

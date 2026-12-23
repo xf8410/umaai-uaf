@@ -3,8 +3,8 @@
 use std::process::ExitCode;
 
 use umaai_launcher::{
-    AppConfig, BrandConfig, ChannelDest, ChannelGuard, ChannelSpec, ChecksConfig, FramesConfig, LauncherConfig,
-    LayoutConfig, ProgramConfig, SourceConfig,
+    AppConfig, BrandConfig, ChannelDest, ChannelGuard, ChannelSpec, ChecksConfig, FramesConfig,
+    LauncherConfig, LayoutConfig, ProgramConfig, SourceConfig,
 };
 
 /// 数据侧频道表（发版前按真实更新源调整）

@@ -131,7 +131,11 @@ impl UafGame {
             }
             let absent_weight = match p.person_type {
                 PersonType::ScenarioCard | PersonType::TeamCard | PersonType::OtherFriend => {
-                    if guyou { 50.0 } else { 100.0 }
+                    if guyou {
+                        50.0
+                    } else {
+                        100.0
+                    }
                 }
                 PersonType::Yayoi | PersonType::Reporter | PersonType::Npc => 200.0,
                 PersonType::Card => continue,
@@ -155,11 +159,9 @@ impl UafGame {
             if p.person_type != PersonType::Card {
                 continue;
             }
-            let deyilv = self
-                .base
-                .deck
-                .get(idx)
-                .map_or(0.0, |c| f64::from(c.calc_threshold_effect(&self.base.deck).deyilv).max(0.0));
+            let deyilv = self.base.deck.get(idx).map_or(0.0, |c| {
+                f64::from(c.calc_threshold_effect(&self.base.deck).deyilv).max(0.0)
+            });
             let absent = if guyou { 25.0 } else { 50.0 };
             let mut weights = [100.0, 100.0, 100.0, 100.0, 100.0, absent];
             if (0..5).contains(&p.train_type) {

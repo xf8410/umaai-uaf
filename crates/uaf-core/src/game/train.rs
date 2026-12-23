@@ -181,7 +181,11 @@ impl UafGame {
             preview.shining_num[train] = shining_num;
 
             let base_gain = 3 + self.data.card_num_level_bonus[card_num.min(5)];
-            let shining_scaled = if shining_num > 0 { base_gain * 2 } else { base_gain };
+            let shining_scaled = if shining_num > 0 {
+                base_gain * 2
+            } else {
+                base_gain
+            };
             let not_train_bonus = if self.uaf.last_turn_not_train { 3 } else { 0 };
             preview.level_gain[train] = shining_scaled + link_num + not_train_bonus;
         }
@@ -287,9 +291,12 @@ impl UafGame {
 
             // 体力消耗（UAF 训练不回体力）
             let vital_cost_basic = (15 + (color_num as i32 - 1) - wiz_vital_bonuses[train]).max(0);
-            let raw_vital_change = -((f64::from(vital_cost_basic) * vital_cost_muls[train]).floor() as i32);
-            preview.vital_change[train] =
-                raw_vital_change.clamp(-self.base.uma.vital, self.base.uma.max_vital - self.base.uma.vital);
+            let raw_vital_change =
+                -((f64::from(vital_cost_basic) * vital_cost_muls[train]).floor() as i32);
+            preview.vital_change[train] = raw_vital_change.clamp(
+                -self.base.uma.vital,
+                self.base.uma.max_vital - self.base.uma.vital,
+            );
 
             // 失败率二次公式
             let dif = (x0 - f64::from(self.base.uma.vital)).max(0.0);
@@ -307,7 +314,12 @@ impl UafGame {
     }
 
     /// 执行训练动作（含相谈、失败率判定、收益/等级/羁绊/Hint/凉花点击与 Buff 递减）
-    pub(crate) fn execute_train(&mut self, train: usize, xiangtan: Xiangtan, rng: &mut impl Rng) -> Result<()> {
+    pub(crate) fn execute_train(
+        &mut self,
+        train: usize,
+        xiangtan: Xiangtan,
+        rng: &mut impl Rng,
+    ) -> Result<()> {
         ensure!(train < 5, "训练下标越界: {train}");
         self.uaf.apply_xiangtan(xiangtan)?;
 
@@ -338,7 +350,9 @@ impl UafGame {
             let sel_color = self.uaf.training_color[train].as_index();
             for i in 0..5 {
                 if self.uaf.training_color[i].as_index() == sel_color {
-                    let next = (i32::from(self.uaf.training_level[sel_color][i]) + preview.level_gain[i]).min(100);
+                    let next = (i32::from(self.uaf.training_level[sel_color][i])
+                        + preview.level_gain[i])
+                        .min(100);
                     self.uaf.training_level[sel_color][i] = next as u8;
                 }
             }

@@ -1,0 +1,44 @@
+name: Distill train (CI)
+
+on:
+  workflow_dispatch:
+    inputs:
+      games:
+        description: games
+        default: "8"
+      search_n:
+        description: teacher search_n
+        default: "512"
+
+jobs:
+  distill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: dtolnay/rust-toolchain@1.99.0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy
+      - name: collect teacher samples (search rollout carries distilled trainer)
+        run: cargo run -p uaf-tools --release --bin distill -- --games ${{ inputs.games }} --search-n ${{ inputs.search_n }} --out data/distill_samples.jsonl
+      - name: fit distilled head
+        run: python3 scripts/fit_distilled.py --input data/distill_samples.jsonl --output data/distilled_apex.toml --epochs 60
+      - name: verify non-degenerate
+        run: |
+          python3 - <<'PY'
+          import tomllib
+          d = tomllib.load(open("data/distilled_apex.toml","rb"))
+          dead = all(v == 0 for row in d["w_state"] for v in row)
+          print("w_state_dead=", dead)
+          raise SystemExit(1 if dead else 0)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: distilled-weights
+          path: |
+            data/distilled_apex.toml
+            data/distill_samples.jsonl

@@ -187,12 +187,24 @@ mod tests {
 
     #[test]
     fn all_color_never_duplicates_single_color_when_legal() {
-        let two_colors = [Color::Blue, Color::Blue, Color::Red, Color::Red, Color::Blue];
+        let two_colors = [
+            Color::Blue,
+            Color::Blue,
+            Color::Red,
+            Color::Red,
+            Color::Blue,
+        ];
         assert!(!Xiangtan::AllBlue.is_legal(two_colors, 3));
         assert!(!Xiangtan::AllRed.is_legal(two_colors, 3));
         assert!(Xiangtan::AllYellow.is_legal(two_colors, 3));
 
-        let three_colors = [Color::Blue, Color::Red, Color::Yellow, Color::Blue, Color::Red];
+        let three_colors = [
+            Color::Blue,
+            Color::Red,
+            Color::Yellow,
+            Color::Blue,
+            Color::Red,
+        ];
         for xt in [Xiangtan::AllBlue, Xiangtan::AllRed, Xiangtan::AllYellow] {
             assert!(xt.is_legal(three_colors, 2));
             assert!(!xt.is_legal(three_colors, 1));
@@ -205,7 +217,13 @@ mod tests {
 
     #[test]
     fn single_xiangtan_rejects_unrelated_third_color_train() {
-        let colors = [Color::Blue, Color::Red, Color::Yellow, Color::Blue, Color::Red];
+        let colors = [
+            Color::Blue,
+            Color::Red,
+            Color::Yellow,
+            Color::Blue,
+            Color::Red,
+        ];
         assert!(Xiangtan::BlueToRed.is_legal_for_train(colors, 3, 0));
         assert!(Xiangtan::BlueToRed.is_legal_for_train(colors, 3, 1));
         assert!(!Xiangtan::BlueToRed.is_legal_for_train(colors, 3, 2));

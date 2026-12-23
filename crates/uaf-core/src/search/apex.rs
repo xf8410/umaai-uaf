@@ -107,7 +107,10 @@ mod tests {
         let ce_stable = certainty_equivalent(&stable, &apex);
         let ce_tail = certainty_equivalent(&high_tail, &apex);
         assert!((ce_stable - 45000.0).abs() < 1e-9);
-        assert!(ce_tail > ce_stable + 1000.0, "等均值下高上限分布应获得更高 APEX CE");
+        assert!(
+            ce_tail > ce_stable + 1000.0,
+            "等均值下高上限分布应获得更高 APEX CE"
+        );
     }
 
     #[test]

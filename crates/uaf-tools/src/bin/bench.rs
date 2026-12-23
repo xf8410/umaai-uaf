@@ -12,7 +12,7 @@ const DATA_ROOT: &str = "data";
 
 fn main() -> Result<()> {
     let mut games: usize = 64;
-    let mut search_n: usize = 0;
+    let mut search_n: Option<usize> = None;
     let mut seed: u64 = 20261223;
     let mut temp: Option<f64> = None;
     let mut ref_score: Option<f64> = None;
@@ -28,11 +28,12 @@ fn main() -> Result<()> {
                     .context("--games 必须为 usize")?;
             }
             "--search-n" => {
-                search_n = args
-                    .next()
-                    .ok_or_else(|| anyhow!("--search-n 需要整数"))?
-                    .parse()
-                    .context("--search-n 必须为 usize")?;
+                search_n = Some(
+                    args.next()
+                        .ok_or_else(|| anyhow!("--search-n 需要整数"))?
+                        .parse()
+                        .context("--search-n 必须为 usize")?,
+                );
             }
             "--seed" => {
                 seed = args
@@ -65,7 +66,9 @@ fn main() -> Result<()> {
     let cfg = Config::load_with_overlay_file(DATA_ROOT, ".")?;
     let data = Arc::new(UafData::load(DATA_ROOT)?);
     let mut uaf_cfg = UafConfig::load_with_overlay_file(DATA_ROOT, ".")?;
-    uaf_cfg.search.search_n = search_n;
+    if let Some(n) = search_n {
+        uaf_cfg.search.search_n = n;
+    }
     if let Some(t) = temp {
         uaf_cfg.search.apex.temperature = t;
     }

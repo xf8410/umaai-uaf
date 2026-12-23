@@ -41,10 +41,20 @@ impl UafTrainer {
         Self { config, distilled }
     }
 
-    /// 按配置从数据目录自动加载 `distilled_apex.toml`（文件不存在时静默回退纯手写）
+    /// 按配置从数据目录加载 `distilled_apex.toml`。
+    ///
+    /// `use_distilled = true` 时文件缺失或权重退化（状态通路全零）直接报错，
+    /// 不再静默回退纯手写，避免“配置开着、实际没接”的假接入。
     pub fn load_from_data_dir(config: UafConfig, data_dir: impl AsRef<Path>) -> Result<Self> {
         let distilled = if config.trainer.use_distilled {
-            DistilledPolicy::load_optional(data_dir)?
+            let policy = DistilledPolicy::load_optional(data_dir)?.ok_or_else(|| {
+                anyhow::anyhow!("use_distilled=true 但 data/distilled_apex.toml 缺失")
+            })?;
+            ensure!(
+                !policy.state_path_is_dead(),
+                "distilled_apex.toml 状态通路 w_state 全零，权重退化，拒绝启用"
+            );
+            Some(policy)
         } else {
             None
         };
@@ -133,11 +143,21 @@ impl Default for UafTrainer {
 }
 
 impl Trainer<UafGame> for UafTrainer {
-    fn select_action(&self, game: &UafGame, actions: &[Action], _rng: &mut StdRng) -> Result<usize> {
+    fn select_action(
+        &self,
+        game: &UafGame,
+        actions: &[Action],
+        _rng: &mut StdRng,
+    ) -> Result<usize> {
         self.best_action_index(game, actions)
     }
 
-    fn select_choice(&self, _game: &UafGame, _choices: &[Vec<EventChoice>], _rng: &mut StdRng) -> Result<usize> {
+    fn select_choice(
+        &self,
+        _game: &UafGame,
+        _choices: &[Vec<EventChoice>],
+        _rng: &mut StdRng,
+    ) -> Result<usize> {
         Ok(0)
     }
 }
@@ -159,7 +179,13 @@ mod tests {
             persons: vec![],
             stage: Stage::Train,
             uaf: UafState {
-                training_color: [Color::Blue, Color::Red, Color::Yellow, Color::Blue, Color::Red],
+                training_color: [
+                    Color::Blue,
+                    Color::Red,
+                    Color::Yellow,
+                    Color::Blue,
+                    Color::Red,
+                ],
                 xiangtan_remain: 0,
                 ..UafState::default()
             },
@@ -180,9 +206,15 @@ mod tests {
         assert_eq!(actions[best], Action::Rest, "极低体力时应优先选择休息");
 
         // 挂载全零蒸馏头应与纯手写结果逐位一致
-        let zero_trainer = UafTrainer::with_distilled(UafConfig::default(), Some(Arc::new(DistilledPolicy::zeros())));
+        let mut cfg = UafConfig::default();
+        cfg.trainer.use_distilled = true;
+        let zero_trainer =
+            UafTrainer::with_distilled(cfg, Some(Arc::new(DistilledPolicy::zeros())));
         assert!(zero_trainer.has_distilled());
-        assert_eq!(zero_trainer.score_actions(&game, &actions), trainer.score_actions(&game, &actions));
+        assert_eq!(
+            zero_trainer.score_actions(&game, &actions),
+            trainer.score_actions(&game, &actions)
+        );
         Ok(())
     }
 }

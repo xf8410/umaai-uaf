@@ -14,6 +14,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow};
+use uaf_core::search::SearchTrainer;
 use uaf_core::{UafConfig, UafData, UafTrainer, build_game};
 use umaai::Config;
 use umaai::protocol::{
@@ -25,7 +26,6 @@ use umaai_cli::logging::init_logger;
 use umaai_cli::render::term;
 use umaai_core::Data;
 use umasim::game::Game;
-use umasim::search::SearchConfig;
 use umasim::trainer::RandomTrainer;
 
 /// 统一数据根（代码级配置）：引擎静态数据 + UAF 资产 + 双配置默认层
@@ -75,21 +75,38 @@ fn run_online(args: Vec<String>) -> Result<()> {
     let data = Arc::new(UafData::load(DATA_ROOT).context("载入剧本数据失败")?);
     let uaf_cfg = UafConfig::load_with_overlay_file(DATA_ROOT, ".").context("载入剧本配置失败")?;
     let scenario_id = u32::try_from(data.scenario_id).context("剧本 ID 必须非负")?;
+    // 日服 UAF 友人：凉花 chara 9044（SSR 卡 30188）
     let params = BaseParams {
         extra_count: cfg.inherit().extra_count,
         race_grades: &race_grades,
-        friend_chara_id: 0,
+        friend_chara_id: 9044,
         friend_first_event: 0,
     };
+    // 生产真接入：蒸馏头只加载一次，贯穿搜索 rollout 与回退
+    let trainer = UafTrainer::load_from_data_dir(uaf_cfg.clone(), DATA_ROOT)
+        .context("加载蒸馏头失败（use_distilled=true 时缺失/退化不静默回退）")?;
+    eprintln!("distilled={}", trainer.has_distilled());
     let mut source = if plugin_dir(&root).is_dir() {
         FrameSource::open_live(&root)?
     } else {
         FrameSource::open_replay(&root)?
     };
     println!("{}", connected_payload(uaf_ai::SCENARIO_KEY));
+    let mut frame_idx: u64 = 0;
     while let Some(frame) = source.next_frame(Duration::from_millis(50))? {
+        frame_idx += 1;
+        // 每帧派生不同 CRN 种子基底，避免跨回合恒同种子
+        let decision_seed =
+            0x5541_4637_2026_1223_u64 ^ frame_idx.wrapping_mul(0x9E37_79B9_7F4A_7C15);
         let payload = match frame.kind {
-            FrameKind::ThisTurn => match uaf_ai::decide_frame(&frame.contents, &params, &uaf_cfg, data.clone(), 0) {
+            FrameKind::ThisTurn => match uaf_ai::decide_frame_with_trainer(
+                &frame.contents,
+                &params,
+                &uaf_cfg,
+                data.clone(),
+                decision_seed,
+                &trainer,
+            ) {
                 Ok(value) => value,
                 Err(err) => error_payload(uaf_ai::SCENARIO_KEY, &format!("{err:#}")),
             },
@@ -102,13 +119,21 @@ fn run_online(args: Vec<String>) -> Result<()> {
     }
     println!(
         "{}",
-        final_payload(0, uaf_ai::SCENARIO_KEY, false, None, None, Some("loop_finished"))
+        final_payload(
+            0,
+            uaf_ai::SCENARIO_KEY,
+            false,
+            None,
+            None,
+            Some("loop_finished")
+        )
     );
     Ok(())
 }
 
 fn run_search(args: Vec<String>) -> Result<()> {
     let mut seed: u64 = 0;
+    let mut search_n: Option<usize> = None;
     let mut iter = args.into_iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
@@ -116,22 +141,35 @@ fn run_search(args: Vec<String>) -> Result<()> {
                 let value = iter.next().ok_or_else(|| anyhow!("--seed 需要整数"))?;
                 seed = value.parse().context("--seed 必须是 u64")?;
             }
-            other => return Err(anyhow!("未知参数 {other}（search 只支持 --seed <n>）")),
+            "--search-n" => {
+                let value = iter.next().ok_or_else(|| anyhow!("--search-n 需要整数"))?;
+                search_n = Some(value.parse().context("--search-n 必须是 usize")?);
+            }
+            other => return Err(anyhow!("未知参数 {other}（search 支持 --seed/--search-n）")),
         }
     }
     Data::init(DATA_ROOT)?;
     let cfg = Config::load_with_overlay_file(DATA_ROOT, ".").context("载入配置失败")?;
     let data = Arc::new(UafData::load(DATA_ROOT).context("载入剧本数据失败")?);
+    // 用生产配置（含 overlay 粗筛/APEX/蒸馏开关），--search-n 仅作预算覆盖
+    let mut uaf_cfg =
+        UafConfig::load_with_overlay_file(DATA_ROOT, ".").context("载入剧本配置失败")?;
+    if let Some(n) = search_n {
+        uaf_cfg.search.search_n = n;
+    }
+    let trainer = UafTrainer::load_from_data_dir(uaf_cfg.clone(), DATA_ROOT)?;
     let mut game = build_game(&cfg, data)?;
     game.next();
-    let search_cfg = SearchConfig {
-        search_n: 64,
-        ..SearchConfig::default()
-    };
-    let example = uaf_core::search::search_example(&game, search_cfg, seed)?;
+    let out = uaf_core::search::search_root_with_trainer(&game, &uaf_cfg, seed, &trainer)?;
     println!(
-        "best={} idx={} n={:?} means={:?}",
-        example.best_action, example.best_idx, example.candidate_n, example.candidate_means
+        "best={} idx={} distilled={} total_rollouts={} n={:?} means={:?} ce={:?}",
+        out.best_action,
+        out.best_idx,
+        trainer.has_distilled(),
+        out.total_rollouts,
+        out.candidate_n,
+        out.candidate_means,
+        out.candidate_ce
     );
     Ok(())
 }
@@ -154,7 +192,15 @@ fn run_game(trainer_name: &str) -> Result<()> {
     let mut runner = Runner::new(&cfg, &mut fe)?;
     match trainer_name {
         "uaf" => {
-            let trainer = UafTrainer::new(uaf_cfg);
+            // 启发式 + 蒸馏头（真加载，缺失/退化报错）
+            let trainer = UafTrainer::load_from_data_dir(uaf_cfg, DATA_ROOT)?;
+            eprintln!("distilled={}", trainer.has_distilled());
+            runner.run_game(game, &trainer, None)?;
+        }
+        "search" => {
+            // RACE+APEX 搜索整局（预算取 uaf_config search_n，rollout 带蒸馏头）
+            let trainer = SearchTrainer::load_from_data_dir(uaf_cfg, DATA_ROOT)?;
+            eprintln!("distilled={}", trainer.has_distilled());
             runner.run_game(game, &trainer, None)?;
         }
         "random" => {
@@ -164,7 +210,9 @@ fn run_game(trainer_name: &str) -> Result<()> {
             runner.run_game(game, &manual::ManualTrainer, None)?;
         }
         other => {
-            return Err(anyhow!("未知训练员: {other}（可选 uaf / random / manual）"));
+            return Err(anyhow!(
+                "未知训练员: {other}（可选 uaf / search / random / manual）"
+            ));
         }
     }
     Ok(())

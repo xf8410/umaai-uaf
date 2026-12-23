@@ -92,14 +92,26 @@ pub fn rollout_once(
     Ok(f64::from(branch.uma().calc_score()?))
 }
 
-/// 在给定局面上运行 `RACE + APEX`（含峰值回合两阶段 CRN 粗筛与策略 argmax 强制保送）
+/// 在给定局面上运行 `RACE + APEX`（纯手写 rollout；生产路径请用 [`search_root_with_trainer`]
+/// 注入带蒸馏头的训练员，否则蒸馏不参与 policy argmax 与 rollout）
 pub fn search_root(game: &UafGame, config: &UafConfig, seed: u64) -> Result<SearchOutput> {
+    let trainer = UafTrainer::new(config.clone());
+    search_root_with_trainer(game, config, seed, &trainer)
+}
+
+/// 注入训练员版 `RACE + APEX`：policy argmax、回退分与全部 rollout 共用同一训练员
+/// （含可选蒸馏残差头），这是生产真接入入口。
+pub fn search_root_with_trainer(
+    game: &UafGame,
+    config: &UafConfig,
+    seed: u64,
+    trainer: &UafTrainer,
+) -> Result<SearchOutput> {
     let mut root = game.clone();
     root.set_rule_master(seed);
     let actions = root.list_actions()?;
     ensure!(!actions.is_empty(), "当前局面没有合法动作可供搜索");
 
-    let trainer = UafTrainer::new(config.clone());
     let policy_argmax = trainer.best_action_index(&root, &actions)?;
 
     if actions.len() == 1 || config.search.search_n == 0 {
@@ -139,7 +151,7 @@ pub fn search_root(game: &UafGame, config: &UafConfig, seed: u64) -> Result<Sear
         let results: Result<Vec<(usize, f64)>> = jobs
             .into_par_iter()
             .map(|(idx, rseed)| {
-                let s = rollout_once(&root, actions[idx], rseed, &trainer)?;
+                let s = rollout_once(&root, actions[idx], rseed, trainer)?;
                 Ok((idx, s))
             })
             .collect();
@@ -182,7 +194,7 @@ pub fn search_root(game: &UafGame, config: &UafConfig, seed: u64) -> Result<Sear
         let results: Result<Vec<(usize, f64)>> = jobs
             .into_par_iter()
             .map(|(idx, rseed)| {
-                let s = rollout_once(&root, actions[idx], rseed, &trainer)?;
+                let s = rollout_once(&root, actions[idx], rseed, trainer)?;
                 Ok((idx, s))
             })
             .collect();

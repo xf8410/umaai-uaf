@@ -32,7 +32,10 @@ impl ManualTrainer {
             }
             match text.parse::<usize>() {
                 Ok(idx) if idx < len => return Ok(idx),
-                _ => println!("无效输入：请输入 0..{} 之间的编号（q 退出）", len.saturating_sub(1)),
+                _ => println!(
+                    "无效输入：请输入 0..{} 之间的编号（q 退出）",
+                    len.saturating_sub(1)
+                ),
             }
         }
     }
@@ -116,7 +119,10 @@ impl ManualTrainer {
         ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
         out.push_str("启发式参考 Top5:\n");
         for (idx, score) in ranked.into_iter().take(5) {
-            out.push_str(&format!("  [{idx:>2}] {:<12} 分={score:>7.1}\n", actions[idx]));
+            out.push_str(&format!(
+                "  [{idx:>2}] {:<12} 分={score:>7.1}\n",
+                actions[idx]
+            ));
         }
 
         out.push_str("全部可选动作:\n");
@@ -143,12 +149,22 @@ impl ManualTrainer {
 }
 
 impl Trainer<UafGame> for ManualTrainer {
-    fn select_action(&self, game: &UafGame, actions: &[Action], _rng: &mut StdRng) -> Result<usize> {
+    fn select_action(
+        &self,
+        game: &UafGame,
+        actions: &[Action],
+        _rng: &mut StdRng,
+    ) -> Result<usize> {
         println!("{}", Self::show_board(game, actions)?);
         Self::read_index("> 选择动作编号: ", actions.len())
     }
 
-    fn select_choice(&self, _game: &UafGame, choices: &[Vec<EventChoice>], _rng: &mut StdRng) -> Result<usize> {
+    fn select_choice(
+        &self,
+        _game: &UafGame,
+        choices: &[Vec<EventChoice>],
+        _rng: &mut StdRng,
+    ) -> Result<usize> {
         println!("{}", Self::show_choices(choices));
         Self::read_index("> 选择事件选项编号: ", choices.len())
     }

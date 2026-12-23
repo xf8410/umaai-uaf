@@ -82,14 +82,19 @@ pub fn marginal_vital_value(turn: i32, vital: i32, max_vital: i32) -> f64 {
 
 /// 评估单个竞技等级增量对运动会胜线、50 级 Buff 阈值与 1200 总等级的综合价值
 #[must_use]
-fn evaluate_level_gains(game: &UafGame, colors: [Color; 5], sel_color: Color, preview: &TrainingPreview) -> f64 {
+fn evaluate_level_gains(
+    game: &UafGame,
+    colors: [Color; 5],
+    sel_color: Color,
+    preview: &TrainingPreview,
+) -> f64 {
     let c = sel_color.as_index();
     let comp = next_competition_info(game);
     let mut score = 0.0;
     let mut added_total: u16 = 0;
 
-    for i in 0..5 {
-        if colors[i] != sel_color {
+    for (i, &col) in colors.iter().enumerate() {
+        if col != sel_color {
             continue;
         }
         let cur_lv = game.uaf.training_level[c][i];
@@ -168,10 +173,10 @@ pub fn evaluate_training_action(
 
     // 1. 属性与 PT 收益
     let mut stat_score = 0.0;
-    for i in 0..5 {
-        if val[i] > 0 {
-            stat_score +=
-                f64::from(val[i]) * marginal_status_weight(turn, uma.five_status[i], uma.five_status_limit[i]);
+    for (i, &v) in val.iter().enumerate().take(5) {
+        if v > 0 {
+            stat_score += f64::from(v)
+                * marginal_status_weight(turn, uma.five_status[i], uma.five_status_limit[i]);
         }
     }
     let pt_w = if uma.flags.qiezhe { 2.2 } else { 2.0 };
@@ -234,11 +239,16 @@ pub fn evaluate_training_action(
 
     // 4. 体力消耗（按消耗后区间估边际成本）
     let vital_delta = preview.vital_change[train];
-    let vital_cost = f64::from(-vital_delta) * marginal_vital_value(turn, uma.vital + vital_delta / 2, uma.max_vital);
+    let vital_cost = f64::from(-vital_delta)
+        * marginal_vital_value(turn, uma.vital + vital_delta / 2, uma.max_vital);
 
     // 5. 失败惩罚（小失败 + 失败率 >= 20% 时的大失败风险）
     let small_fail_pen = 180.0 + if uma.motivation > 1 { 65.0 } else { 0.0 };
-    let big_fail_p = if preview.fail_rate[train] >= 20 { fail_p } else { 0.0 };
+    let big_fail_p = if preview.fail_rate[train] >= 20 {
+        fail_p
+    } else {
+        0.0
+    };
     let fail_pen = fail_p * (small_fail_pen + big_fail_p * 320.0);
 
     // 6. 相谈机会成本（越临近重置越便宜）
@@ -324,7 +334,8 @@ pub fn evaluate_non_train_action(game: &UafGame, action: Action) -> f64 {
             let mul = 1.0 + 0.01 * f64::from(uma.race_bonus);
             let stat = (2.0 * mul).floor();
             let pt = (35.0 * mul).floor();
-            let vital_cost = 15.0 * marginal_vital_value(turn, (uma.vital - 8).max(0), uma.max_vital);
+            let vital_cost =
+                15.0 * marginal_vital_value(turn, (uma.vital - 8).max(0), uma.max_vital);
             stat * 5.0 * 1.9 + pt * 2.0 + mot_value(1) * 0.1 - vital_cost + charge_bonus - 45.0
         }
         Action::Train { .. } => f64::NEG_INFINITY,

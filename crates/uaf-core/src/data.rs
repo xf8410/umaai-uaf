@@ -60,8 +60,8 @@ impl UafData {
     /// 从宿主注入的数据根载入 `scenario_uaf.json`
     pub fn load(root: impl AsRef<Path>) -> Result<Self> {
         let path = root.as_ref().join(UAF_DATA_FILE);
-        let text =
-            std::fs::read_to_string(&path).with_context(|| format!("读取剧本数据失败: {}", path.display()))?;
+        let text = std::fs::read_to_string(&path)
+            .with_context(|| format!("读取剧本数据失败: {}", path.display()))?;
         Self::parse(&text).with_context(|| format!("剧本数据来源: {}", path.display()))
     }
 
@@ -90,7 +90,11 @@ impl UafData {
     }
 
     fn validate(&self) -> Result<()> {
-        ensure!(self.scenario_id == 7, "UAF scenario_id 应为 7，实际 {}", self.scenario_id);
+        ensure!(
+            self.scenario_id == 7,
+            "UAF scenario_id 应为 7，实际 {}",
+            self.scenario_id
+        );
         ensure!(self.fail_rate_basic > 0, "fail_rate_basic 必须为正");
         ensure!(
             self.basic_five_status_limit.iter().all(|&v| v >= 1200),
@@ -134,8 +138,13 @@ mod tests {
 
     #[test]
     fn reject_unknown_field() {
-        let text = std::fs::read_to_string(testing::data_dir().join(UAF_DATA_FILE)).expect("读取资产");
-        let bad = text.replacen("\"scenario_id\": 7,", "\"scenario_id\": 7, \"extra\": 1,", 1);
+        let text =
+            std::fs::read_to_string(testing::data_dir().join(UAF_DATA_FILE)).expect("读取资产");
+        let bad = text.replacen(
+            "\"scenario_id\": 7,",
+            "\"scenario_id\": 7, \"extra\": 1,",
+            1,
+        );
         assert!(UafData::parse(&bad).is_err(), "未知键必须报错");
     }
 }
