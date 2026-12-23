@@ -87,10 +87,7 @@ impl UafGame {
         let root: Value = serde_json::from_str(frame_json).context("解析 UAF 帧 JSON 失败")?;
 
         // 兼容顶层直接放 UAF 字段，或挂在 `uaf` / `baseGame` 下的封包格式
-        let extra_val = root
-            .get("uaf")
-            .filter(|v| v.is_object())
-            .unwrap_or(&root);
+        let extra_val = root.get("uaf").filter(|v| v.is_object()).unwrap_or(&root);
         let extra: UafFrameExtra =
             serde_json::from_value(extra_val.clone()).context("解析 UAF 扩展段失败")?;
         game.apply_uaf_extra(&extra)?;
@@ -99,7 +96,11 @@ impl UafGame {
 
     fn apply_uaf_extra(&mut self, extra: &UafFrameExtra) -> Result<()> {
         if let Some(colors) = &extra.uaf_training_color {
-            ensure!(colors.len() == 5, "uaf_trainingColor 长度应为 5，实际 {}", colors.len());
+            ensure!(
+                colors.len() == 5,
+                "uaf_trainingColor 长度应为 5，实际 {}",
+                colors.len()
+            );
             for (slot, &raw) in self.uaf.training_color.iter_mut().zip(colors) {
                 let idx = match raw {
                     1..=3 => (raw - 1) as usize,
