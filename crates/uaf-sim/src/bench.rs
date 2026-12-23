@@ -104,13 +104,13 @@ pub fn run_batch(
 ) -> Result<(BenchSummary, Vec<GameRunRecord>)> {
     ensure!(games > 0, "局数必须 > 0");
     let records: Result<Vec<GameRunRecord>> = if uaf_cfg.search.search_n == 0 {
-        let trainer = UafTrainer::new(uaf_cfg.clone());
+        let trainer = UafTrainer::load_from_data_dir(uaf_cfg.clone(), "data")?;
         (0..games)
             .into_par_iter()
             .map(|i| run_one_game(cfg, data.clone(), &trainer, base_seed.wrapping_add(i as u64)))
             .collect()
     } else {
-        let trainer = SearchTrainer::new(uaf_cfg.clone());
+        let trainer = SearchTrainer::load_from_data_dir(uaf_cfg.clone(), "data")?;
         (0..games)
             .into_par_iter()
             .map(|i| run_one_game(cfg, data.clone(), &trainer, base_seed.wrapping_add(i as u64)))
