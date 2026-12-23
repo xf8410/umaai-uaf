@@ -24,5 +24,8 @@ pub fn static_data_dir() -> Option<PathBuf> {
         return Some(data);
     }
     let submodule = repo_root().join("umaai_next").join("gamedata");
-    submodule.join("constants.json").exists().then_some(submodule)
+    submodule
+        .join("constants.json")
+        .exists()
+        .then_some(submodule)
 }
