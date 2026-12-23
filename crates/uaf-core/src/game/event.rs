@@ -160,14 +160,14 @@ impl UafGame {
         let extra = self.base.inherit.extra_count;
         let factor = f64::from(rng.random_range(0..65536u32)) / 65536.0 * 2.0;
 
-        for i in 0..5 {
-            self.add_uaf_status(i, blue[i] * 6);
+        for (i, &b) in blue.iter().enumerate().take(5) {
+            self.add_uaf_status(i, b * 6);
             self.add_uaf_status(i, (factor * f64::from(extra[i])).floor() as i32);
         }
         self.base.uma.skill_pt += ((0.5 + 0.5 * factor) * f64::from(extra[5])).floor() as i32;
 
-        for i in 0..5 {
-            self.base.uma.five_status_limit[i] += blue[i] * 2;
+        for (i, &b) in blue.iter().enumerate().take(5) {
+            self.base.uma.five_status_limit[i] += b * 2;
             self.base.uma.five_status_limit[i] += rng.random_range(0..8);
         }
     }
