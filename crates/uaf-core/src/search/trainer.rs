@@ -56,12 +56,18 @@ impl Trainer<UafGame> for SearchTrainer {
             return self.heuristic.select_action(game, actions, rng);
         }
         let seed = rng.next_u64();
-        let out = crate::search::search_root_with_trainer(game, &self.config, seed, &self.heuristic)?;
+        let out =
+            crate::search::search_root_with_trainer(game, &self.config, seed, &self.heuristic)?;
         ensure!(out.actions == actions, "搜索候选与调用方动作列表不一致");
         Ok(out.best_idx)
     }
 
-    fn select_choice(&self, _game: &UafGame, _choices: &[Vec<EventChoice>], _rng: &mut StdRng) -> Result<usize> {
+    fn select_choice(
+        &self,
+        _game: &UafGame,
+        _choices: &[Vec<EventChoice>],
+        _rng: &mut StdRng,
+    ) -> Result<usize> {
         Ok(0)
     }
 }
