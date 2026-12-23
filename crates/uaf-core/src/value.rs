@@ -93,8 +93,8 @@ fn evaluate_level_gains(
     let mut score = 0.0;
     let mut added_total: u16 = 0;
 
-    for i in 0..5 {
-        if colors[i] != sel_color {
+    for (i, &col) in colors.iter().enumerate() {
+        if col != sel_color {
             continue;
         }
         let cur_lv = game.uaf.training_level[c][i];
@@ -173,9 +173,9 @@ pub fn evaluate_training_action(
 
     // 1. 属性与 PT 收益
     let mut stat_score = 0.0;
-    for i in 0..5 {
-        if val[i] > 0 {
-            stat_score += f64::from(val[i])
+    for (i, &v) in val.iter().enumerate().take(5) {
+        if v > 0 {
+            stat_score += f64::from(v)
                 * marginal_status_weight(turn, uma.five_status[i], uma.five_status_limit[i]);
         }
     }
