@@ -96,7 +96,8 @@ fn run_online(args: Vec<String>) -> Result<()> {
     while let Some(frame) = source.next_frame(Duration::from_millis(50))? {
         frame_idx += 1;
         // 每帧派生不同 CRN 种子基底，避免跨回合恒同种子
-        let decision_seed = 0x5541_4637_2026_1223_u64 ^ frame_idx.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        let decision_seed =
+            0x5541_4637_2026_1223_u64 ^ frame_idx.wrapping_mul(0x9E37_79B9_7F4A_7C15);
         let payload = match frame.kind {
             FrameKind::ThisTurn => match uaf_ai::decide_frame_with_trainer(
                 &frame.contents,
@@ -118,7 +119,14 @@ fn run_online(args: Vec<String>) -> Result<()> {
     }
     println!(
         "{}",
-        final_payload(0, uaf_ai::SCENARIO_KEY, false, None, None, Some("loop_finished"))
+        final_payload(
+            0,
+            uaf_ai::SCENARIO_KEY,
+            false,
+            None,
+            None,
+            Some("loop_finished")
+        )
     );
     Ok(())
 }
@@ -144,7 +152,8 @@ fn run_search(args: Vec<String>) -> Result<()> {
     let cfg = Config::load_with_overlay_file(DATA_ROOT, ".").context("载入配置失败")?;
     let data = Arc::new(UafData::load(DATA_ROOT).context("载入剧本数据失败")?);
     // 用生产配置（含 overlay 粗筛/APEX/蒸馏开关），--search-n 仅作预算覆盖
-    let mut uaf_cfg = UafConfig::load_with_overlay_file(DATA_ROOT, ".").context("载入剧本配置失败")?;
+    let mut uaf_cfg =
+        UafConfig::load_with_overlay_file(DATA_ROOT, ".").context("载入剧本配置失败")?;
     if let Some(n) = search_n {
         uaf_cfg.search.search_n = n;
     }
@@ -201,7 +210,9 @@ fn run_game(trainer_name: &str) -> Result<()> {
             runner.run_game(game, &manual::ManualTrainer, None)?;
         }
         other => {
-            return Err(anyhow!("未知训练员: {other}（可选 uaf / search / random / manual）"));
+            return Err(anyhow!(
+                "未知训练员: {other}（可选 uaf / search / random / manual）"
+            ));
         }
     }
     Ok(())
