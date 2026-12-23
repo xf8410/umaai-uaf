@@ -52,11 +52,12 @@ fn main() -> Result<()> {
                     .context("--games 必须为 usize")?;
             }
             "--search-n" => {
-                search_n = Some(args
-                    .next()
-                    .ok_or_else(|| anyhow!("--search-n 需要整数"))?
-                    .parse()
-                    .context("--search-n 必须为 usize")?);
+                search_n = Some(
+                    args.next()
+                        .ok_or_else(|| anyhow!("--search-n 需要整数"))?
+                        .parse()
+                        .context("--search-n 必须为 usize")?,
+                );
             }
             "--seed" => {
                 seed = args
