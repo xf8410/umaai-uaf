@@ -38,5 +38,5 @@ deslop-please --allow .deslop-please.allow
 ## 日服口径
 
 - scenarioId 7，默认卡组含凉花 SSR 30188，在线帧校验 scenarioId、友人 chara 9044。
-- 数据为日服最新池快照（简中译名），版本出处见 `data/manifest.json`，未知项不冒充。
+- 数据为日服最新池快照（简中译名），版本出处见 `data/PROVENANCE.json`，未知项不冒充。
 - 蒸馏重训：GitHub Actions 手动跑 `Distill train (CI)`，产物非退化后替换 `data/distilled_apex.toml` 并把 `use_distilled` 改 true。
