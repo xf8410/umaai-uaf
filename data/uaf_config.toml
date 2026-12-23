@@ -2,7 +2,8 @@
 
 [trainer]
 sample_order = [0, 1, 2, 3, 4]
-use_distilled = true
+# 现权重 w_state 全零退化，默认关；CI distill 训练出非退化权重并验收后改 true
+use_distilled = false
 
 [search]
 scheme = "race"
