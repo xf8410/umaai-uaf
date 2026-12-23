@@ -36,9 +36,9 @@ jobs:
       TIER: ${{ matrix.tier }}
       DECK: ${{ matrix.name }}
       CARDS: ${{ matrix.cards }}
-      GAMES_IN: ${{ inputs.games || '200' }}
-      SEARCH_GAMES_IN: ${{ inputs.search_games || '4' }}
-      SEARCH_N_IN: ${{ inputs.search_n || '128' }}
+      GAMES_IN: ${{ inputs.games || '500' }}
+      SEARCH_GAMES_IN: ${{ inputs.search_games || '32' }}
+      SEARCH_N_IN: ${{ inputs.search_n || '1024' }}
       SEED: ${{ inputs.seed || '20261223' }}
     steps:
       - uses: actions/checkout@v4
@@ -54,7 +54,7 @@ jobs:
           python3 scripts/check_data.py
       - name: calc_score source audit (engine submodule)
         run: |
-          grep -R -n -A 45 "fn calc_score" umaai_next/crates > calc_score.txt 2>/dev/null || echo "calc_score not found" > calc_score.txt
+          { grep -R -n -A 60 "fn score_parts" umaai_next/crates; grep -R -n -A 20 "struct ScoreParts" umaai_next/crates; grep -R -n "pt_score_rate\|hint_pt_rate\|skill_score" umaai_next/crates/umasim/src | head -n 60; } > calc_score.txt 2>/dev/null || echo "score_parts not found" > calc_score.txt
           head -n 120 calc_score.txt
       - name: build bench
         run: cargo build -p uaf-tools --release --bin bench
