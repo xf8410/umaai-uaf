@@ -28,7 +28,7 @@ if "30188" not in [str(c // 10) for c in ai["sim"]["cards"]]:
 if str(ai["sim"]["uma"]) not in umas:
     errors.append("default uma not in umaDB")
 
-manifest = json.loads((data / "manifest.json").read_text())
+manifest = json.loads((data / "PROVENANCE.json").read_text())
 if manifest.get("server") != "JP" or manifest.get("scenario_id") != 7:
     errors.append("manifest server/scenario mismatch")
 for name, meta in manifest.get("files", {}).items():
