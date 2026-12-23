@@ -14,7 +14,8 @@ use rand::rngs::StdRng;
 use serde::Serialize;
 use uaf_core::game::{Action, Color, Stage, TrainingPreview};
 use uaf_core::heads::distilled_head::{
-    DISTILLED_CAND_DIM, DISTILLED_STATE_DIM, action_group, extract_cand_features, extract_state_features,
+    DISTILLED_CAND_DIM, DISTILLED_STATE_DIM, action_group, extract_cand_features,
+    extract_state_features,
 };
 use uaf_core::search::search_root_with_trainer;
 use uaf_core::{UafConfig, UafData, UafTrainer, build_game, value};
@@ -92,7 +93,8 @@ fn main() -> Result<()> {
     {
         std::fs::create_dir_all(parent)?;
     }
-    let file = File::create(&out_path).with_context(|| format!("创建输出文件失败: {}", out_path.display()))?;
+    let file = File::create(&out_path)
+        .with_context(|| format!("创建输出文件失败: {}", out_path.display()))?;
     let mut writer = BufWriter::new(file);
     let mut total_samples: usize = 0;
 
@@ -109,7 +111,8 @@ fn main() -> Result<()> {
                     let turn_seed = game_seed
                         .wrapping_mul(0x9E37_79B9_7F4A_7C15)
                         .wrapping_add(game.turn() as u64);
-                    let out = search_root_with_trainer(&game, &uaf_cfg, turn_seed, &rollout_trainer)?;
+                    let out =
+                        search_root_with_trainer(&game, &uaf_cfg, turn_seed, &rollout_trainer)?;
                     let base_scores = value::score_actions(&game, &actions);
                     let best_base = base_scores
                         .iter()
@@ -125,8 +128,9 @@ fn main() -> Result<()> {
                         let (colors, preview_opt) = match action {
                             Action::Train { xiangtan, .. } => {
                                 let xt_idx = xiangtan as usize;
-                                let c = *cached_colors[xt_idx]
-                                    .get_or_insert_with(|| xiangtan.apply_to_colors(game.uaf.training_color));
+                                let c = *cached_colors[xt_idx].get_or_insert_with(|| {
+                                    xiangtan.apply_to_colors(game.uaf.training_color)
+                                });
                                 let p = cached_previews[xt_idx]
                                     .get_or_insert_with(|| game.preview_training_with_colors(c));
                                 (c, Some(&*p))
