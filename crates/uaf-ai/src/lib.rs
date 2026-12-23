@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 use serde_json::{Value, json};
@@ -56,7 +56,8 @@ pub fn luck_snapshot_example(total_turns: i32) -> Result<Value> {
     }))
 }
 
-/// 在线决策入口：一帧 `thisTurn.json` → 局面还原（含 UAF 扩展段）→ `RACE + APEX`（或启发式回退）→ 决策信封
+/// 在线决策入口（纯手写训练员兼容版；生产请用 [`decide_frame_with_trainer`]
+/// 注入带蒸馏头的训练员）
 pub fn decide_frame(
     frame_json: &str,
     params: &BaseParams,
@@ -64,12 +65,37 @@ pub fn decide_frame(
     data: Arc<UafData>,
     decision_seed: u64,
 ) -> Result<Value> {
+    let trainer = UafTrainer::new(config.clone());
+    decide_frame_with_trainer(frame_json, params, config, data, decision_seed, &trainer)
+}
+
+/// 注入训练员版在线决策：搜索 rollout、policy 与启发式回退共用同一训练员（含蒸馏头）。
+/// 帧内 `scenarioId` 必须为 7（UAF），串剧本直接报错，不静默决策。
+pub fn decide_frame_with_trainer(
+    frame_json: &str,
+    params: &BaseParams,
+    config: &UafConfig,
+    data: Arc<UafData>,
+    decision_seed: u64,
+    trainer: &UafTrainer,
+) -> Result<Value> {
+    let root: Value = serde_json::from_str(frame_json)?;
+    let scenario_id = root
+        .get("baseGame")
+        .and_then(|b| b.get("scenarioId"))
+        .or_else(|| root.get("scenarioId"))
+        .and_then(Value::as_i64);
+    if let Some(id) = scenario_id
+        && id != 7
+    {
+        bail!("帧 scenarioId={id} 不是 UAF(7)，拒绝决策");
+    }
     let status = parse_base_status(frame_json)?;
     let (game, _notes) = UafGame::from_frame_json(frame_json, &status, params, data)?;
     let view = game.view();
 
     if config.search.search_n > 0 {
-        let out = uaf_core::search::search_root(&game, config, decision_seed)?;
+        let out = uaf_core::search::search_root_with_trainer(&game, config, decision_seed, trainer)?;
         let best_score = out.candidate_ce.get(out.best_idx).copied().unwrap_or(0.0);
         let candidate_scores: Vec<Option<f64>> = out
             .candidate_ce
@@ -88,7 +114,9 @@ pub fn decide_frame(
             candidate_descriptions: &candidate_descriptions,
             candidate_n: best_n as i64,
             scenario_extra: json!({
-                "source": "race-apex",
+                "source": if out.total_rollouts > 0 { "race-apex" } else { "uaf-heuristic" },
+                "distilled": trainer.has_distilled(),
+                "decision_seed": decision_seed,
                 "apex_enabled": config.search.apex.enabled,
                 "coarse_filtered": out.coarse_filtered,
                 "coarse_survivors": out.coarse_survivors,
@@ -104,7 +132,6 @@ pub fn decide_frame(
     }
 
     let actions = game.list_actions()?;
-    let trainer = UafTrainer::new(config.clone());
     let raw_scores = trainer.score_actions(&game, &actions);
     let mut rng = StdRng::seed_from_u64(decision_seed);
     let action_index = trainer.select_action(&game, &actions, &mut rng)?;
@@ -123,6 +150,8 @@ pub fn decide_frame(
         candidate_n: 0,
         scenario_extra: json!({
             "source": "uaf-heuristic",
+            "distilled": trainer.has_distilled(),
+            "decision_seed": decision_seed,
             "xiangtan_remain": view.xiangtan_remain,
             "buff_num": view.buff_num,
             "color_level_total": view.color_level_total,
