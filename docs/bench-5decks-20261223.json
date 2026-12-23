@@ -1,0 +1,297 @@
+{
+  "run_id": "51370954382",
+  "sha": "d3ed26635468c453fada6b69b7f7b8c9a270590c",
+  "rows": [
+    {
+      "job": "heuristic-deck1-base-2spd",
+      "result": {
+        "cards": [
+          302424,
+          302464,
+          302564,
+          302644,
+          302484,
+          301884
+        ],
+        "games": 200,
+        "search_n": 0,
+        "seed": 20261223,
+        "summary": {
+          "all_win_rate": 0.465,
+          "apex_ce": 35096.60104624679,
+          "avg_total_level": 1216.185,
+          "games": 200,
+          "max": 38451.0,
+          "mean": 34498.705,
+          "p50": 34449.0,
+          "p90": 36954.0,
+          "p95": 37317.0,
+          "stdev": 1764.5781986271816
+        },
+        "uma": 100101
+      }
+    },
+    {
+      "job": "heuristic-deck2-3spd",
+      "result": {
+        "cards": [
+          302424,
+          302464,
+          302754,
+          302564,
+          302484,
+          301884
+        ],
+        "games": 200,
+        "search_n": 0,
+        "seed": 20261223,
+        "summary": {
+          "all_win_rate": 0.345,
+          "apex_ce": 35141.512306534976,
+          "avg_total_level": 1174.275,
+          "games": 200,
+          "max": 39343.0,
+          "mean": 34483.26,
+          "p50": 34454.0,
+          "p90": 36860.0,
+          "p95": 37346.0,
+          "stdev": 1889.406421479413
+        },
+        "uma": 100101
+      }
+    },
+    {
+      "job": "heuristic-deck3-sta-link",
+      "result": {
+        "cards": [
+          302754,
+          302864,
+          302584,
+          302734,
+          303064,
+          301884
+        ],
+        "games": 200,
+        "search_n": 0,
+        "seed": 20261223,
+        "summary": {
+          "all_win_rate": 0.605,
+          "apex_ce": 37483.25616479087,
+          "avg_total_level": 1267.46,
+          "games": 200,
+          "max": 41190.0,
+          "mean": 36760.935,
+          "p50": 37119.0,
+          "p90": 39136.0,
+          "p95": 39873.0,
+          "stdev": 2043.7988402167562
+        },
+        "uma": 100101
+      }
+    },
+    {
+      "job": "heuristic-deck4-pwr-guts",
+      "result": {
+        "cards": [
+          302424,
+          302434,
+          302564,
+          302644,
+          302884,
+          301884
+        ],
+        "games": 200,
+        "search_n": 0,
+        "seed": 20261223,
+        "summary": {
+          "all_win_rate": 0.58,
+          "apex_ce": 34802.261197419895,
+          "avg_total_level": 1212.45,
+          "games": 200,
+          "max": 38162.0,
+          "mean": 34203.475,
+          "p50": 34326.0,
+          "p90": 36320.0,
+          "p95": 37078.0,
+          "stdev": 1824.813131308512
+        },
+        "uma": 100101
+      }
+    },
+    {
+      "job": "heuristic-deck5-balanced-link",
+      "result": {
+        "cards": [
+          302464,
+          302584,
+          302734,
+          302644,
+          302484,
+          301884
+        ],
+        "games": 200,
+        "search_n": 0,
+        "seed": 20261223,
+        "summary": {
+          "all_win_rate": 0.755,
+          "apex_ce": 37149.745934780425,
+          "avg_total_level": 1293.61,
+          "games": 200,
+          "max": 41423.0,
+          "mean": 36399.23,
+          "p50": 36475.0,
+          "p90": 38821.0,
+          "p95": 39336.0,
+          "stdev": 2038.9936470138434
+        },
+        "uma": 100101
+      }
+    },
+    {
+      "job": "search-deck1-base-2spd",
+      "result": {
+        "cards": [
+          302424,
+          302464,
+          302564,
+          302644,
+          302484,
+          301884
+        ],
+        "games": 4,
+        "search_n": 128,
+        "seed": 20261223,
+        "summary": {
+          "all_win_rate": 0.75,
+          "apex_ce": 38480.16063448187,
+          "avg_total_level": 1227.5,
+          "games": 4,
+          "max": 40592.0,
+          "mean": 37835.0,
+          "p50": 37457.0,
+          "p90": 40592.0,
+          "p95": 40592.0,
+          "stdev": 1985.240035864681
+        },
+        "uma": 100101
+      }
+    },
+    {
+      "job": "search-deck2-3spd",
+      "result": {
+        "cards": [
+          302424,
+          302464,
+          302754,
+          302564,
+          302484,
+          301884
+        ],
+        "games": 4,
+        "search_n": 128,
+        "seed": 20261223,
+        "summary": {
+          "all_win_rate": 1.0,
+          "apex_ce": 39348.377232819985,
+          "avg_total_level": 1198.25,
+          "games": 4,
+          "max": 40275.0,
+          "mean": 39255.75,
+          "p50": 39236.0,
+          "p90": 40275.0,
+          "p95": 40275.0,
+          "stdev": 776.9776380308509
+        },
+        "uma": 100101
+      }
+    },
+    {
+      "job": "search-deck3-sta-link",
+      "result": {
+        "cards": [
+          302754,
+          302864,
+          302584,
+          302734,
+          303064,
+          301884
+        ],
+        "games": 4,
+        "search_n": 128,
+        "seed": 20261223,
+        "summary": {
+          "all_win_rate": 1.0,
+          "apex_ce": 40714.612512974,
+          "avg_total_level": 1260.75,
+          "games": 4,
+          "max": 41430.0,
+          "mean": 40544.75,
+          "p50": 41193.0,
+          "p90": 41430.0,
+          "p95": 41430.0,
+          "stdev": 1135.6708369945932
+        },
+        "uma": 100101
+      }
+    },
+    {
+      "job": "search-deck4-pwr-guts",
+      "result": {
+        "cards": [
+          302424,
+          302434,
+          302564,
+          302644,
+          302884,
+          301884
+        ],
+        "games": 4,
+        "search_n": 128,
+        "seed": 20261223,
+        "summary": {
+          "all_win_rate": 0.5,
+          "apex_ce": 36894.5993780633,
+          "avg_total_level": 1242.5,
+          "games": 4,
+          "max": 39014.0,
+          "mean": 36265.0,
+          "p50": 35912.0,
+          "p90": 39014.0,
+          "p95": 39014.0,
+          "stdev": 1938.179558245314
+        },
+        "uma": 100101
+      }
+    },
+    {
+      "job": "search-deck5-balanced-link",
+      "result": {
+        "cards": [
+          302464,
+          302584,
+          302734,
+          302644,
+          302484,
+          301884
+        ],
+        "games": 4,
+        "search_n": 128,
+        "seed": 20261223,
+        "summary": {
+          "all_win_rate": 1.0,
+          "apex_ce": 39076.92747840559,
+          "avg_total_level": 1259.25,
+          "games": 4,
+          "max": 40244.0,
+          "mean": 38858.25,
+          "p50": 39448.0,
+          "p90": 40244.0,
+          "p95": 40244.0,
+          "stdev": 1215.8992214269515
+        },
+        "uma": 100101
+      }
+    }
+  ],
+  "calc_score_excerpt": "umaai_next/crates/umaai/src/protocol/final_score.rs:115:    pub fn calc_score(&self) -> Result<i32> {\numaai_next/crates/umaai/src/protocol/final_score.rs-116-        Uma {\numaai_next/crates/umaai/src/protocol/final_score.rs-117-            five_status: self.five_status,\numaai_next/crates/umaai/src/protocol/final_score.rs-118-            five_status_limit: self.five_status_limit,\numaai_next/crates/umaai/src/protocol/final_score.rs-119-            skill_pt: self.skill_pt,\numaai_next/crates/umaai/src/protocol/final_score.rs-120-            skill_score: 0,\numaai_next/crates/umaai/src/protocol/final_score.rs-121-            total_hints: self.total_hints,\numaai_next/crates/umaai/src/protocol/final_score.rs-122-            ..Default::default()\numaai_next/crates/umaai/src/protocol/final_score.rs-123-        }\numaai_next/crates/umaai/src/protocol/final_score.rs-124-        .calc_score()\numaai_next/crates/umaai/src/protocol/final_score.rs-125-    }\numaai_next/crates/umaai/src/protocol/final_score.rs-126-\numaai_next/crates/umaai/src/protocol/final_score.rs-127-    /// 终局评分对应的档次名\numaai_next/crates/umaai/src/protocol/final_score.rs-128-    pub fn rank_name(&self) -> Result<String> {\numaai_next/crates/umaai/src/protocol/final_score.rs-129-        Ok(Data::get()?.consts.get_rank_name(self.calc_score()?).to_string())\numaai_next/crates/umaai/src/protocol/final_score.rs-130-    }\numaai_next/crates/umaai/src/protocol/final_score.rs-131-}\numaai_next/crates/umaai/src/protocol/final_score.rs-132-\numaai_next/crates/umaai/src/protocol/final_score.rs-133-/// 解析终局帧并校验剧本 id\numaai_next/crates/umaai/src/protocol/final_score.rs-134-///\numaai_next/crates/umaai/src/protocol/final_score.rs-135-/// 帧内 `scenario_id` 必须等于 `expected_scenario_id`：终局帧与回合帧同目录，\numaai_next/crates/umaai/src/protocol/final_score.rs-136-/// 目录里可能躺着别的剧本的终局帧。不匹配时错误信息带**帧内实际 id 与期望 id**，\numaai_next/crates/umaai/src/protocol/final_score.rs-137-/// 便于直接核对 `master` 数据。三道闸的另两道（`is_usable` 与局号匹配）\numaai_next/crates/umaai/src/protocol/final_score.rs-138-/// 由调用方按顺序自行执行。\numaai_next/crates/umaai/src/protocol/final_score.rs-139-pub fn parse_final_score(frame: &str, expected_scenario_id: u32) -> Result<FinalScoreFrame> {\numaai_next/crates/umaai/src/protocol/final_score.rs-140-    let parsed = FinalScoreFrame::parse(frame).context(\"终局帧解析失败\")?;\numaai_next/crates/umaai/src/protocol/final_score.rs-141-    if parsed.scenario_id != expected_scenario_id {\numaai_next/crates/umaai/src/protocol/final_score.rs-142-        bail!(\numaai_next/crates/umaai/src/protocol/final_score.rs-143-            \"不是本剧本的终局帧：scenarioId={}（期望 {expected_scenario_id}）\",\numaai_next/crates/umaai/src/protocol/final_score.rs-144-            parsed.scenario_id\numaai_next/crates/umaai/src/protocol/final_score.rs-145-        );\numaai_next/crates/umaai/src/protocol/final_score.rs-146-    }\numaai_next/crates/umaai/src/protocol/final_score.rs-147-    Ok(parsed)\numaai_next/crates/umaai/src/protocol/final_score.rs-148-}\numaai_next/crates/umaai/src/protocol/final_score.rs-149-\numaai_next/crates/umaai/src/protocol/final_score.rs-150-#[cfg(test)]\numaai_next/crates/umaai/src/protocol/final_score.rs-151-mod tests {\numaai_next/crates/umaai/src/protocol/final_score.rs-152-    use super::*;\numaai_next/crates/umaai/src/protocol/final_score.rs-153-\numaai_next/crates/umaai/src/protocol/final_score.rs-154-    fn frame(five: Array5, limit: Array5) -> FinalScoreFrame {\numaai_next/crates/umaai/src/protocol/final_score.rs-155-        FinalScoreFrame {\numaai_next/crates/umaai/src/protocol/final_score.rs-156-            scenario_id: 1,\numaai_next/crates/umaai/src/protocol/final_score.rs-157-            single_mode_chara_id: Some(7),\numaai_next/crates/umaai/src/protocol/final_score.rs-158-            uma_id: 101901,\numaai_next/crates/umaai/src/protocol/final_score.rs-159-            uma_star: 4,\numaai_next/crates/umaai/src/protocol/final_score.rs-160-            turn: 77,\n--\numaai_next/crates/umasim/src/game/uma.rs:244:    pub fn calc_score(&self) -> Result<i32> {\numaai_next/crates/umasim/src/game/uma.rs-245-        Ok(self.score_parts()?.total())\numaai_next/crates/umasim/src/game/uma.rs-246-    }\numaai_next/crates/umasim/src/game/uma.rs-247-\numaai_next/crates/umasim/src/game/uma.rs-248-    /// 增减干劲：**掉心情时优先消耗【心情盾】**（`positive_thinking_count`），盾为 0 才真掉\numaai_next/crates/umasim/src/game/uma.rs-249-    ///\numaai_next/crates/umasim/src/game/uma.rs-250-    /// 心情盾按「防一次掉心情」计：一次扣减（无论扣几级，如大失败的 -3）消耗一层盾，\numaai_next/crates/umasim/src/game/uma.rs-251-    /// 心情不变；盾为 0 时按原规则 `max(1).min(5)` 夹取。心情上涨不消耗盾。\numaai_next/crates/umasim/src/game/uma.rs-252-    pub fn add_motivation(&mut self, delta: i32) -> &mut Self {\numaai_next/crates/umasim/src/game/uma.rs-253-        if delta < 0 && self.flags.positive_thinking_count > 0 {\numaai_next/crates/umasim/src/game/uma.rs-254-            self.flags.positive_thinking_count -= 1;\numaai_next/crates/umasim/src/game/uma.rs-255-            return self;\numaai_next/crates/umasim/src/game/uma.rs-256-        }\numaai_next/crates/umasim/src/game/uma.rs-257-        self.motivation = (self.motivation + delta).clamp(1, 5);\numaai_next/crates/umasim/src/game/uma.rs-258-        self\numaai_next/crates/umasim/src/game/uma.rs-259-    }\numaai_next/crates/umasim/src/game/uma.rs-260-\numaai_next/crates/umasim/src/game/uma.rs-261-    /// 应用一次训练 / 事件效果（五维截上限、PT 累加、体力夹取）\numaai_next/crates/umasim/src/game/uma.rs-262-    pub fn add_value(&mut self, action: &ActionValue) -> &mut Self {\numaai_next/crates/umasim/src/game/uma.rs-263-        for i in 0..5 {\numaai_next/crates/umasim/src/game/uma.rs-264-            self.five_status[i] = (self.five_status[i] + action.status_pt[i]).min(self.five_status_limit[i]);\numaai_next/crates/umasim/src/game/uma.rs-265-        }\numaai_next/crates/umasim/src/game/uma.rs-266-        self.skill_pt += action.status_pt[5];\numaai_next/crates/umasim/src/game/uma.rs-267-        self.add_motivation(action.motivation);\numaai_next/crates/umasim/src/game/uma.rs-268-        self.max_vital += action.max_vital;\numaai_next/crates/umasim/src/game/uma.rs-269-        self.vital = (self.vital + action.vital).min(self.max_vital).max(0);\numaai_next/crates/umasim/src/game/uma.rs-270-        self.total_hints += action.hint_level;\numaai_next/crates/umasim/src/game/uma.rs-271-        self\numaai_next/crates/umasim/src/game/uma.rs-272-    }\numaai_next/crates/umasim/src/game/uma.rs-273-\numaai_next/crates/umasim/src/game/uma.rs-274-    /// 根据事件选项更新 Flag 状态\numaai_next/crates/umasim/src/game/uma.rs-275-    pub fn update_flags(&mut self, choice: &EventChoice) -> &mut Self {\numaai_next/crates/umasim/src/game/uma.rs-276-        if let Some(flags) = &choice.add_flags {\numaai_next/crates/umasim/src/game/uma.rs-277-            self.flags.add(flags);\numaai_next/crates/umasim/src/game/uma.rs-278-        }\numaai_next/crates/umasim/src/game/uma.rs-279-        if let Some(flags) = &choice.remove_flags {\numaai_next/crates/umasim/src/game/uma.rs-280-            self.flags.remove(flags);\numaai_next/crates/umasim/src/game/uma.rs-281-        }\numaai_next/crates/umasim/src/game/uma.rs-282-        self\numaai_next/crates/umasim/src/game/uma.rs-283-    }\numaai_next/crates/umasim/src/game/uma.rs-284-\numaai_next/crates/umasim/src/game/uma.rs-285-    /// 返回自选比赛场数（区间掩码与已赛位段的交集）\numaai_next/crates/umasim/src/game/uma.rs-286-    pub fn count_free_race(&self, free: &FreeRaceData) -> u32 {\numaai_next/crates/umasim/src/game/uma.rs-287-        (self.win_races.bits() & free.mask.bits()).count_ones()\numaai_next/crates/umasim/src/game/uma.rs-288-    }\numaai_next/crates/umasim/src/game/uma.rs-289-\n--\numaai_next/crates/umasim/src/game/traits.rs:658:    fn calc_score(&self) -> Result<i32> {\numaai_next/crates/umasim/src/game/traits.rs-659-        Ok(self.score_parts()?.total())\numaai_next/crates/umasim/src/game/traits.rs-660-    }\numaai_next/crates/umasim/src/game/traits.rs-661-}\numaai_next/crates/umasim/src/game/traits.rs-662-\numaai_next/crates/umasim/src/game/traits.rs-663-/// 支援卡效果计算的契约侧实现（与 `Game` 同模块，避免 `support_card` 反向依赖契"
+}
