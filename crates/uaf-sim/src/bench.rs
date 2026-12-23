@@ -107,13 +107,27 @@ pub fn run_batch(
         let trainer = UafTrainer::load_from_data_dir(uaf_cfg.clone(), "data")?;
         (0..games)
             .into_par_iter()
-            .map(|i| run_one_game(cfg, data.clone(), &trainer, base_seed.wrapping_add(i as u64)))
+            .map(|i| {
+                run_one_game(
+                    cfg,
+                    data.clone(),
+                    &trainer,
+                    base_seed.wrapping_add(i as u64),
+                )
+            })
             .collect()
     } else {
         let trainer = SearchTrainer::load_from_data_dir(uaf_cfg.clone(), "data")?;
         (0..games)
             .into_par_iter()
-            .map(|i| run_one_game(cfg, data.clone(), &trainer, base_seed.wrapping_add(i as u64)))
+            .map(|i| {
+                run_one_game(
+                    cfg,
+                    data.clone(),
+                    &trainer,
+                    base_seed.wrapping_add(i as u64),
+                )
+            })
             .collect()
     };
     let records = records?;
@@ -153,7 +167,11 @@ pub fn summarize(records: &[GameRunRecord], uaf_cfg: &UafConfig) -> BenchSummary
         sorted[idx.min(sorted.len() - 1)]
     };
     let all_win_rate = records.iter().filter(|r| r.all_win).count() as f64 / n as f64;
-    let avg_total_level = records.iter().map(|r| f64::from(r.total_level)).sum::<f64>() / n as f64;
+    let avg_total_level = records
+        .iter()
+        .map(|r| f64::from(r.total_level))
+        .sum::<f64>()
+        / n as f64;
     let apex_ce = apex::certainty_equivalent(&scores, &uaf_cfg.search.apex);
 
     BenchSummary {
@@ -171,8 +189,15 @@ pub fn summarize(records: &[GameRunRecord], uaf_cfg: &UafConfig) -> BenchSummary
 }
 
 /// 计算同种子 CRN 配对对比（`b` 相对 `a` 的增益）
-pub fn compare_paired(a: &[GameRunRecord], b: &[GameRunRecord], uaf_cfg: &UafConfig) -> Result<PairedDiff> {
-    ensure!(a.len() == b.len() && !a.is_empty(), "配对局数必须非空且相等");
+pub fn compare_paired(
+    a: &[GameRunRecord],
+    b: &[GameRunRecord],
+    uaf_cfg: &UafConfig,
+) -> Result<PairedDiff> {
+    ensure!(
+        a.len() == b.len() && !a.is_empty(),
+        "配对局数必须非空且相等"
+    );
     let n = a.len();
     let diffs: Vec<f64> = a.iter().zip(b).map(|(x, y)| y.score - x.score).collect();
     let mean_diff = diffs.iter().sum::<f64>() / n as f64;
