@@ -15,7 +15,7 @@ fn main() -> Result<()> {
     let mut card_a: Option<u32> = None;
     let mut card_b: Option<u32> = None;
     let mut games: usize = 100;
-    let mut search_n: usize = 0;
+    let mut search_n: Option<usize> = None;
     let mut seed: u64 = 20261223;
 
     let mut args = std::env::args().skip(1);
@@ -52,11 +52,11 @@ fn main() -> Result<()> {
                     .context("--games 必须为 usize")?;
             }
             "--search-n" => {
-                search_n = args
+                search_n = Some(args
                     .next()
                     .ok_or_else(|| anyhow!("--search-n 需要整数"))?
                     .parse()
-                    .context("--search-n 必须为 usize")?;
+                    .context("--search-n 必须为 usize")?);
             }
             "--seed" => {
                 seed = args
@@ -82,7 +82,9 @@ fn main() -> Result<()> {
 
     let data = Arc::new(UafData::load(DATA_ROOT)?);
     let mut uaf_cfg = UafConfig::load_with_overlay_file(DATA_ROOT, ".")?;
-    uaf_cfg.search.search_n = search_n;
+    if let Some(n) = search_n {
+        uaf_cfg.search.search_n = n;
+    }
 
     let (sum_a, rec_a) = run_batch(&cfg_a, data.clone(), &uaf_cfg, games, seed)?;
     let (sum_b, rec_b) = run_batch(&cfg_b, data, &uaf_cfg, games, seed)?;
