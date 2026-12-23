@@ -29,10 +29,7 @@ jobs:
         run: python3 scripts/check_data.py
 
       - name: fmt
-        run: |
-          for p in uaf-core uaf-sim uaf-ai uaf-cli uaf-tools uaf-launcher; do
-            cargo fmt -p "$p" -- --check
-          done
+        run: cargo fmt --all -- --check
 
       - name: check
         run: cargo check --workspace --all-targets
