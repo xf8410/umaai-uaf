@@ -1,70 +1,40 @@
 # UAF 5 decks bench 2026-12-23
 
-run 51370954382 sha d3ed26635468c453fada6b69b7f7b8c9a270590c
+run 51371403425 sha f25503b3a005d8ad10c8775eef69b4823a8832b9
 
 | job | games | mean | stdev | p50 | p90 | max | apex_ce | all_win | avg_level | cards |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| heuristic-deck1-base-2spd | 200 | 34498.705 | 1764.5781986271816 | 34449.0 | 36954.0 | 38451.0 | 35096.60104624679 | 0.465 | 1216.185 | [302424, 302464, 302564, 302644, 302484, 301884] |
-| heuristic-deck2-3spd | 200 | 34483.26 | 1889.406421479413 | 34454.0 | 36860.0 | 39343.0 | 35141.512306534976 | 0.345 | 1174.275 | [302424, 302464, 302754, 302564, 302484, 301884] |
-| heuristic-deck3-sta-link | 200 | 36760.935 | 2043.7988402167562 | 37119.0 | 39136.0 | 41190.0 | 37483.25616479087 | 0.605 | 1267.46 | [302754, 302864, 302584, 302734, 303064, 301884] |
-| heuristic-deck4-pwr-guts | 200 | 34203.475 | 1824.813131308512 | 34326.0 | 36320.0 | 38162.0 | 34802.261197419895 | 0.58 | 1212.45 | [302424, 302434, 302564, 302644, 302884, 301884] |
-| heuristic-deck5-balanced-link | 200 | 36399.23 | 2038.9936470138434 | 36475.0 | 38821.0 | 41423.0 | 37149.745934780425 | 0.755 | 1293.61 | [302464, 302584, 302734, 302644, 302484, 301884] |
-| search-deck1-base-2spd | 4 | 37835.0 | 1985.240035864681 | 37457.0 | 40592.0 | 40592.0 | 38480.16063448187 | 0.75 | 1227.5 | [302424, 302464, 302564, 302644, 302484, 301884] |
-| search-deck2-3spd | 4 | 39255.75 | 776.9776380308509 | 39236.0 | 40275.0 | 40275.0 | 39348.377232819985 | 1.0 | 1198.25 | [302424, 302464, 302754, 302564, 302484, 301884] |
-| search-deck3-sta-link | 4 | 40544.75 | 1135.6708369945932 | 41193.0 | 41430.0 | 41430.0 | 40714.612512974 | 1.0 | 1260.75 | [302754, 302864, 302584, 302734, 303064, 301884] |
-| search-deck4-pwr-guts | 4 | 36265.0 | 1938.179558245314 | 35912.0 | 39014.0 | 39014.0 | 36894.5993780633 | 0.5 | 1242.5 | [302424, 302434, 302564, 302644, 302884, 301884] |
-| search-deck5-balanced-link | 4 | 38858.25 | 1215.8992214269515 | 39448.0 | 40244.0 | 40244.0 | 39076.92747840559 | 1.0 | 1259.25 | [302464, 302584, 302734, 302644, 302484, 301884] |
+| heuristic-deck1-base-2spd | 500 | 34536.628 | 1802.3619388828286 | 34524.0 | 36944.0 | 39105.0 | 35148.62985039766 | 0.486 | 1216.072 | [302424, 302464, 302564, 302644, 302484, 301884] |
+| heuristic-deck2-3spd | 500 | 34475.022 | 1825.0722547301991 | 34518.0 | 36784.0 | 39343.0 | 35097.068242321766 | 0.338 | 1172.142 | [302424, 302464, 302754, 302564, 302484, 301884] |
+| heuristic-deck3-sta-link | 500 | 36778.898 | 1952.5553627195738 | 36996.0 | 39090.0 | 41789.0 | 37465.643340148774 | 0.612 | 1266.638 | [302754, 302864, 302584, 302734, 303064, 301884] |
+| heuristic-deck4-pwr-guts | 500 | 34108.998 | 1858.3728801074972 | 34304.0 | 36283.0 | 38224.0 | 34718.07671032061 | 0.532 | 1212.256 | [302424, 302434, 302564, 302644, 302884, 301884] |
+| heuristic-deck5-balanced-link | 500 | 36470.152 | 2008.4004106040782 | 36498.0 | 38904.0 | 41766.0 | 37233.8607758599 | 0.748 | 1293.572 | [302464, 302584, 302734, 302644, 302484, 301884] |
+| search-deck1-base-2spd | 32 | 40221.65625 | 1581.8038418695364 | 40601.0 | 41952.0 | 43077.0 | 40661.598506287926 | 0.96875 | 1260.84375 | [302424, 302464, 302564, 302644, 302484, 301884] |
+| search-deck2-3spd | 32 | 40053.4375 | 1322.4620230537264 | 40031.0 | 41726.0 | 42054.0 | 40374.78338846663 | 0.875 | 1218.78125 | [302424, 302464, 302754, 302564, 302484, 301884] |
+| search-deck3-sta-link | 32 | 41500.1875 | 1354.8769361446723 | 41713.0 | 42679.0 | 45019.0 | 41872.743087564544 | 1.0 | 1291.78125 | [302754, 302864, 302584, 302734, 303064, 301884] |
+| search-deck4-pwr-guts | 32 | 38136.75 | 1405.9029700837546 | 38323.0 | 40222.0 | 40579.0 | 38517.97208330454 | 0.96875 | 1247.9375 | [302424, 302434, 302564, 302644, 302884, 301884] |
+| search-deck5-balanced-link | 32 | 40480.96875 | 1539.3417840181542 | 40572.0 | 42316.0 | 43611.0 | 40914.77486149335 | 0.9375 | 1309.40625 | [302464, 302584, 302734, 302644, 302484, 301884] |
 
 ## calc_score excerpt
 ```
-umaai_next/crates/umaai/src/protocol/final_score.rs:115:    pub fn calc_score(&self) -> Result<i32> {
-umaai_next/crates/umaai/src/protocol/final_score.rs-116-        Uma {
-umaai_next/crates/umaai/src/protocol/final_score.rs-117-            five_status: self.five_status,
-umaai_next/crates/umaai/src/protocol/final_score.rs-118-            five_status_limit: self.five_status_limit,
-umaai_next/crates/umaai/src/protocol/final_score.rs-119-            skill_pt: self.skill_pt,
-umaai_next/crates/umaai/src/protocol/final_score.rs-120-            skill_score: 0,
-umaai_next/crates/umaai/src/protocol/final_score.rs-121-            total_hints: self.total_hints,
-umaai_next/crates/umaai/src/protocol/final_score.rs-122-            ..Default::default()
-umaai_next/crates/umaai/src/protocol/final_score.rs-123-        }
-umaai_next/crates/umaai/src/protocol/final_score.rs-124-        .calc_score()
-umaai_next/crates/umaai/src/protocol/final_score.rs-125-    }
-umaai_next/crates/umaai/src/protocol/final_score.rs-126-
-umaai_next/crates/umaai/src/protocol/final_score.rs-127-    /// 终局评分对应的档次名
-umaai_next/crates/umaai/src/protocol/final_score.rs-128-    pub fn rank_name(&self) -> Result<String> {
-umaai_next/crates/umaai/src/protocol/final_score.rs-129-        Ok(Data::get()?.consts.get_rank_name(self.calc_score()?).to_string())
-umaai_next/crates/umaai/src/protocol/final_score.rs-130-    }
-umaai_next/crates/umaai/src/protocol/final_score.rs-131-}
-umaai_next/crates/umaai/src/protocol/final_score.rs-132-
-umaai_next/crates/umaai/src/protocol/final_score.rs-133-/// 解析终局帧并校验剧本 id
-umaai_next/crates/umaai/src/protocol/final_score.rs-134-///
-umaai_next/crates/umaai/src/protocol/final_score.rs-135-/// 帧内 `scenario_id` 必须等于 `expected_scenario_id`：终局帧与回合帧同目录，
-umaai_next/crates/umaai/src/protocol/final_score.rs-136-/// 目录里可能躺着别的剧本的终局帧。不匹配时错误信息带**帧内实际 id 与期望 id**，
-umaai_next/crates/umaai/src/protocol/final_score.rs-137-/// 便于直接核对 `master` 数据。三道闸的另两道（`is_usable` 与局号匹配）
-umaai_next/crates/umaai/src/protocol/final_score.rs-138-/// 由调用方按顺序自行执行。
-umaai_next/crates/umaai/src/protocol/final_score.rs-139-pub fn parse_final_score(frame: &str, expected_scenario_id: u32) -> Result<FinalScoreFrame> {
-umaai_next/crates/umaai/src/protocol/final_score.rs-140-    let parsed = FinalScoreFrame::parse(frame).context("终局帧解析失败")?;
-umaai_next/crates/umaai/src/protocol/final_score.rs-141-    if parsed.scenario_id != expected_scenario_id {
-umaai_next/crates/umaai/src/protocol/final_score.rs-142-        bail!(
-umaai_next/crates/umaai/src/protocol/final_score.rs-143-            "不是本剧本的终局帧：scenarioId={}（期望 {expected_scenario_id}）",
-umaai_next/crates/umaai/src/protocol/final_score.rs-144-            parsed.scenario_id
-umaai_next/crates/umaai/src/protocol/final_score.rs-145-        );
-umaai_next/crates/umaai/src/protocol/final_score.rs-146-    }
-umaai_next/crates/umaai/src/protocol/final_score.rs-147-    Ok(parsed)
-umaai_next/crates/umaai/src/protocol/final_score.rs-148-}
-umaai_next/crates/umaai/src/protocol/final_score.rs-149-
-umaai_next/crates/umaai/src/protocol/final_score.rs-150-#[cfg(test)]
-umaai_next/crates/umaai/src/protocol/final_score.rs-151-mod tests {
-umaai_next/crates/umaai/src/protocol/final_score.rs-152-    use super::*;
-umaai_next/crates/umaai/src/protocol/final_score.rs-153-
-umaai_next/crates/umaai/src/protocol/final_score.rs-154-    fn frame(five: Array5, limit: Array5) -> FinalScoreFrame {
-umaai_next/crates/umaai/src/protocol/final_score.rs-155-        FinalScoreFrame {
-umaai_next/crates/umaai/src/protocol/final_score.rs-156-            scenario_id: 1,
-umaai_next/crates/umaai/src/protocol/final_score.rs-157-            single_mode_chara_id: Some(7),
-umaai_next/crates/umaai/src/protocol/final_score.rs-158-            uma_id: 101901,
-umaai_next/crates/umaai/src/protocol/final_score.rs-159-            uma_star: 4,
-umaai_next/crates/umaai/src/protocol/final_score.rs-160-            turn: 77,
---
-umaai_next/crates/umasim/src/game/uma.rs:244:    pub fn calc_score(&self) -> Result<i32> {
+umaai_next/crates/umasim/src/game/uma.rs:227:    pub fn score_parts(&self) -> Result<ScoreParts> {
+umaai_next/crates/umasim/src/game/uma.rs-228-        let cons = &Data::get()?.consts;
+umaai_next/crates/umasim/src/game/uma.rs-229-        let mut five_status = [0i32; 5];
+umaai_next/crates/umasim/src/game/uma.rs-230-        for (slot, (status, limit)) in five_status
+umaai_next/crates/umasim/src/game/uma.rs-231-            .iter_mut()
+umaai_next/crates/umasim/src/game/uma.rs-232-            .zip(self.five_status.iter().zip(self.five_status_limit.iter()))
+umaai_next/crates/umasim/src/game/uma.rs-233-        {
+umaai_next/crates/umasim/src/game/uma.rs-234-            *slot = cons.status_final_score((*status).min(*limit));
+umaai_next/crates/umasim/src/game/uma.rs-235-        }
+umaai_next/crates/umasim/src/game/uma.rs-236-        Ok(ScoreParts {
+umaai_next/crates/umasim/src/game/uma.rs-237-            skill: self.skill_score,
+umaai_next/crates/umasim/src/game/uma.rs-238-            pt: (self.total_pt()? as f32 * cons.pt_score_rate * self.flags.pt_score_rate_factor()) as i32,
+umaai_next/crates/umasim/src/game/uma.rs-239-            five_status,
+umaai_next/crates/umasim/src/game/uma.rs-240-        })
+umaai_next/crates/umasim/src/game/uma.rs-241-    }
+umaai_next/crates/umasim/src/game/uma.rs-242-
+umaai_next/crates/umasim/src/game/uma.rs-243-    /// 正常计算评分，等于 [`Self::score_parts`] 七个分量之和
+umaai_next/crates/umasim/src/game/uma.rs-244-    pub fn calc_score(&self) -> Result<i32> {
 umaai_next/crates/umasim/src/game/uma.rs-245-        Ok(self.score_parts()?.total())
 umaai_next/crates/umasim/src/game/uma.rs-246-    }
 umaai_next/crates/umasim/src/game/uma.rs-247-
@@ -108,13 +78,42 @@ umaai_next/crates/umasim/src/game/uma.rs-284-
 umaai_next/crates/umasim/src/game/uma.rs-285-    /// 返回自选比赛场数（区间掩码与已赛位段的交集）
 umaai_next/crates/umasim/src/game/uma.rs-286-    pub fn count_free_race(&self, free: &FreeRaceData) -> u32 {
 umaai_next/crates/umasim/src/game/uma.rs-287-        (self.win_races.bits() & free.mask.bits()).count_ones()
-umaai_next/crates/umasim/src/game/uma.rs-288-    }
-umaai_next/crates/umasim/src/game/uma.rs-289-
 --
-umaai_next/crates/umasim/src/game/traits.rs:658:    fn calc_score(&self) -> Result<i32> {
+umaai_next/crates/umasim/src/game/traits.rs:653:    fn score_parts(&self) -> Result<crate::game::ScoreParts> {
+umaai_next/crates/umasim/src/game/traits.rs-654-        self.uma().score_parts()
+umaai_next/crates/umasim/src/game/traits.rs-655-    }
+umaai_next/crates/umasim/src/game/traits.rs-656-
+umaai_next/crates/umasim/src/game/traits.rs-657-    /// 计算终局官方总分（默认等于 [`Self::score_parts`] 七分量之和）
+umaai_next/crates/umasim/src/game/traits.rs-658-    fn calc_score(&self) -> Result<i32> {
 umaai_next/crates/umasim/src/game/traits.rs-659-        Ok(self.score_parts()?.total())
 umaai_next/crates/umasim/src/game/traits.rs-660-    }
 umaai_next/crates/umasim/src/game/traits.rs-661-}
 umaai_next/crates/umasim/src/game/traits.rs-662-
-umaai_next/crates/umasim/src/game/traits.rs-663-/// 支援卡效果计算的契约侧实现（与 `Game` 同模块，避免 `support_card` 反向依赖契
+umaai_next/crates/umasim/src/game/traits.rs-663-/// 支援卡效果计算的契约侧实现（与 `Game` 同模块，避免 `support_card` 反向依赖契约；见 ADR-0008）。
+umaai_next/crates/umasim/src/game/traits.rs-664-impl SupportCard {
+umaai_next/crates/umasim/src/game/traits.rs-665-    /// 计算支援卡当前 buff（基础面板 + 已触发的 unique_effect 词条）
+umaai_next/crates/umasim/src/game/traits.rs-666-    ///
+umaai_next/crates/umasim/src/game/traits.rs-667-    /// 每次从面板与当前羁绊/训练位重新计算，不读写 `effect` 缓存：
+umaai_next/crates/umasim/src/game/traits.rs-668-    /// 训练预览、结算与灵感判定各自按调用时的羁绊取值。
+umaai_next/crates/umasim/src/game/traits.rs-669-    pub fn calc_training_effect<G: Game>(&self, game: &G, train: i32) -> CardTrainingEffect {
+umaai_next/crates/umasim/src/game/traits.rs-670-        let mut ret = self.calc_threshold_effect(game.deck());
+umaai_next/crates/umasim/src/game/traits.rs-671-        if self.data.unique_effect_type == 13 && game.shining_count(train as usize) > 0 {
+umaai_next/crates/umasim/src/game/traits.rs-672-            let param = &self.data.unique_effect_param;
+umaai_next/crates/umasim/src/game/traits.rs-673-            ret.add_effect_line(param[1], param[2]);
+umaai_next/crates/umasim/src/game/traits.rs-674-        }
+umaai_next/crates/umasim/src/game/traits.rs-675-        ret
+umaai_next/crates/umasim/src/game/traits.rs-676-    }
+umaai_next/crates/umasim/src/game/traits.rs-677-}
+umaai_next/crates/umasim/src/game/traits.rs-678-
+umaai_next/crates/umasim/src/game/traits.rs-679-/// 决策侧契约：训练员在动作与事件选项间选择
+umaai_next/crates/umasim/src/game/traits.rs-680-pub trait Trainer<G: Game> {
+umaai_next/crates/umasim/src/game/traits.rs-681-    /// 选择动作
+umaai_next/crates/umasim/src/game/traits.rs-682-    fn select_action(&self, game: &G, actions: &[<G as Game>::Action], rng: &mut StdRng) -> Result<usize>;
+umaai_next/crates/umasim/src/game/traits.rs-683-    /// 选择事件选项（旧接口，保留向后兼容）
+umaai_next/crates/umasim/src/game/traits.rs-684-    fn select_choice(&self, game: &G, choices: &[Vec<EventChoice>], rng: &mut StdRng) -> Result<usize>;
+umaai_next/crates/umasim/src/game/traits.rs-685-    /// 选择事件选项（携带完整 EventData 的新接口；默认回退 select_choice）
+umaai_next/crates/umasim/src/game/traits.rs-686-    fn select_event_choice(
+umaai_next/crates/umasim/src/game/traits.rs-687-        &self,
+umaai_next/crates/umasim/src/game/traits.rs-688-        game: &G,
+umaai_next/crates/umasim/src/game/tr
 ```
