@@ -7,4 +7,4 @@
 - [x] Phase 2（S5–S6）：实现 UAF 训练数值/连击/红蓝黄 Buff/失败率公式、9 人头分布、5 届运动会、凉花与固定/随机事件管线及机制单测
 - [x] Phase 3（S7–S8）：完成手写训练员、估值层、`uaf-ai` 在线帧还原与 `uaf-cli` 面板
 - [x] Phase 4（M0–M4）：落地 `RACE + APEX`、峰值回合两阶段粗筛与无蒸馏基线锁定
-- [x] Phase 5：冻结 UAF 特征、实现纯栈 `DistilledPolicy` 与两轮 APEX ExIt + PKPO 蒸馏，完成发布启动器配置
+- [ ] Phase 5：`DistilledPolicy` 实现与生产接线已完成；两轮 APEX ExIt 蒸馏**未完成**（现权重退化，待 CI 重训验收）；启动器配置占位
