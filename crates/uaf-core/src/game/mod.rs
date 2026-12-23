@@ -110,9 +110,11 @@ impl UafGame {
     #[must_use]
     pub fn is_action_legal(&self, action: Action) -> bool {
         match action {
-            Action::Train { train, xiangtan } => {
-                xiangtan.is_legal_for_train(self.uaf.training_color, self.uaf.xiangtan_remain, usize::from(train))
-            }
+            Action::Train { train, xiangtan } => xiangtan.is_legal_for_train(
+                self.uaf.training_color,
+                self.uaf.xiangtan_remain,
+                usize::from(train),
+            ),
             Action::Rest => true,
             Action::Outgoing => !UafState::is_xiahesu(self.base.turn),
             Action::Race => self.base.turn > 12 && self.base.turn < 72,
@@ -120,7 +122,12 @@ impl UafGame {
     }
 
     /// 训练结算（委托给 [`train`]）
-    pub(crate) fn do_train(&mut self, train: usize, xiangtan: Xiangtan, rng: &mut impl Rng) -> Result<()> {
+    pub(crate) fn do_train(
+        &mut self,
+        train: usize,
+        xiangtan: Xiangtan,
+        rng: &mut impl Rng,
+    ) -> Result<()> {
         self.execute_train(train, xiangtan, rng)
     }
 
@@ -212,5 +219,11 @@ impl UafGame {
 
 /// 从引擎配置与剧本资产装配一局 UAF 局面
 pub fn build_game(cfg: &Config, data: Arc<UafData>) -> Result<UafGame> {
-    UafGame::newgame(cfg.sim.uma, &cfg.sim.cards, cfg.inherit(), cfg.race_grades()?, data)
+    UafGame::newgame(
+        cfg.sim.uma,
+        &cfg.sim.cards,
+        cfg.inherit(),
+        cfg.race_grades()?,
+        data,
+    )
 }
