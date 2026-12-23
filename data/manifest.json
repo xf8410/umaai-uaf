@@ -1,10 +1,48 @@
 {
-  "schema_version": 1,
-  "files": [
-    "umaDB.json",
-    "cardDB.json",
-    "text_data_dict.json",
-    "events.json",
-    "constants.json"
-  ]
+  "schema_version": 2,
+  "server": "JP",
+  "scenario_id": 7,
+  "scenario_name": "U.A.F. Ready GO!",
+  "client_version": "unknown (snapshot predates provenance; do not claim 722/2.34.0)",
+  "master_version": "unknown",
+  "names_language": "zh-CN community translation layer; numeric fields unverified against JP master",
+  "pool": "latest-content pool (card max 30321, uma max 114901), for playing UAF on current JP server",
+  "files": {
+    "umaDB.json": {
+      "sha256": "9e18dde26202dbfa0847e7426d58418b43266e863c2edb54b5df676d77d210ee",
+      "bytes": 139788
+    },
+    "cardDB.json": {
+      "sha256": "d762151c913933db2bd2bcdaae7f4800d3c3de1e3f17b873a1d585ce88349d91",
+      "bytes": 1730102
+    },
+    "text_data_dict.json": {
+      "sha256": "ebb54c377014201b0353c60c16eab070415df140f23a6f63903320ce171afcb1",
+      "bytes": 5748318
+    },
+    "events.json": {
+      "sha256": "d54274980f223dd54ac2bfc79109f629ec777fd0d8b264a924cf365370e871e6",
+      "bytes": 25468
+    },
+    "constants.json": {
+      "sha256": "b536e3f939c9e292a7c6dee625c8226f86d752ca322c3c184ca01fb1a5a61be7",
+      "bytes": 25161
+    },
+    "scenario_uaf.json": {
+      "sha256": "f6d1dc2cc05ea7499b522c40b2eb11d44f4c2548ac3151346d2746ddce2e9d40",
+      "bytes": 3741
+    },
+    "ai_config.toml": {
+      "sha256": "58ef8c9d775f47c708e098b3fe18c27a4424932a3f71ef5118d3a1dcd5441295",
+      "bytes": 4084
+    },
+    "uaf_config.toml": {
+      "sha256": "71a58d81d860480a296dbd560c9f38d6f0e147d83bf3e4483b68437aa21105bf",
+      "bytes": 642
+    },
+    "distilled_apex.toml": {
+      "sha256": "6ad5ab8645ef8adbf5f0dd08a495c0a67ac38ff2536926e6ca023fce9b9dca0b",
+      "bytes": 18587
+    }
+  }
 }
