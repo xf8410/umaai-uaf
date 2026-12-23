@@ -41,10 +41,20 @@ impl UafTrainer {
         Self { config, distilled }
     }
 
-    /// 按配置从数据目录自动加载 `distilled_apex.toml`（文件不存在时静默回退纯手写）
+    /// 按配置从数据目录加载 `distilled_apex.toml`。
+    ///
+    /// `use_distilled = true` 时文件缺失或权重退化（状态通路全零）直接报错，
+    /// 不再静默回退纯手写，避免“配置开着、实际没接”的假接入。
     pub fn load_from_data_dir(config: UafConfig, data_dir: impl AsRef<Path>) -> Result<Self> {
         let distilled = if config.trainer.use_distilled {
-            DistilledPolicy::load_optional(data_dir)?
+            let policy = DistilledPolicy::load_optional(data_dir)?.ok_or_else(|| {
+                anyhow::anyhow!("use_distilled=true 但 data/distilled_apex.toml 缺失")
+            })?;
+            ensure!(
+                !policy.state_path_is_dead(),
+                "distilled_apex.toml 状态通路 w_state 全零，权重退化，拒绝启用"
+            );
+            Some(policy)
         } else {
             None
         };
