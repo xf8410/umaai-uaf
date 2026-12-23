@@ -295,11 +295,7 @@ impl UafGame {
                 let mut all_win = true;
                 let mut all_totally_win = true;
                 for comp in &self.uaf.win_history {
-                    let wins: usize = comp
-                        .iter()
-                        .flat_map(|c| c.iter())
-                        .filter(|&&w| w)
-                        .count();
+                    let wins: usize = comp.iter().flat_map(|c| c.iter()).filter(|&&w| w).count();
                     if wins < 15 {
                         all_win = false;
                     }
