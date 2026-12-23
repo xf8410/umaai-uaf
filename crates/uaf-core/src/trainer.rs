@@ -143,11 +143,21 @@ impl Default for UafTrainer {
 }
 
 impl Trainer<UafGame> for UafTrainer {
-    fn select_action(&self, game: &UafGame, actions: &[Action], _rng: &mut StdRng) -> Result<usize> {
+    fn select_action(
+        &self,
+        game: &UafGame,
+        actions: &[Action],
+        _rng: &mut StdRng,
+    ) -> Result<usize> {
         self.best_action_index(game, actions)
     }
 
-    fn select_choice(&self, _game: &UafGame, _choices: &[Vec<EventChoice>], _rng: &mut StdRng) -> Result<usize> {
+    fn select_choice(
+        &self,
+        _game: &UafGame,
+        _choices: &[Vec<EventChoice>],
+        _rng: &mut StdRng,
+    ) -> Result<usize> {
         Ok(0)
     }
 }
@@ -169,7 +179,13 @@ mod tests {
             persons: vec![],
             stage: Stage::Train,
             uaf: UafState {
-                training_color: [Color::Blue, Color::Red, Color::Yellow, Color::Blue, Color::Red],
+                training_color: [
+                    Color::Blue,
+                    Color::Red,
+                    Color::Yellow,
+                    Color::Blue,
+                    Color::Red,
+                ],
                 xiangtan_remain: 0,
                 ..UafState::default()
             },
@@ -190,9 +206,15 @@ mod tests {
         assert_eq!(actions[best], Action::Rest, "极低体力时应优先选择休息");
 
         // 挂载全零蒸馏头应与纯手写结果逐位一致
-        let zero_trainer = UafTrainer::with_distilled(UafConfig::default(), Some(Arc::new(DistilledPolicy::zeros())));
+        let zero_trainer = UafTrainer::with_distilled(
+            UafConfig::default(),
+            Some(Arc::new(DistilledPolicy::zeros())),
+        );
         assert!(zero_trainer.has_distilled());
-        assert_eq!(zero_trainer.score_actions(&game, &actions), trainer.score_actions(&game, &actions));
+        assert_eq!(
+            zero_trainer.score_actions(&game, &actions),
+            trainer.score_actions(&game, &actions)
+        );
         Ok(())
     }
 }
