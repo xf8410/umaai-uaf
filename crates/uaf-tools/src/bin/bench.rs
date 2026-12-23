@@ -77,6 +77,16 @@ fn main() -> Result<()> {
     }
 
     let (summary, _) = run_batch(&cfg, data, &uaf_cfg, games, seed)?;
-    println!("{}", serde_json::to_string_pretty(&summary)?);
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&serde_json::json!({
+            "uma": cfg.sim.uma,
+            "cards": cfg.sim.cards,
+            "games": games,
+            "search_n": uaf_cfg.search.search_n,
+            "seed": seed,
+            "summary": summary,
+        }))?
+    );
     Ok(())
 }

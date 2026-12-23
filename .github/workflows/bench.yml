@@ -1,0 +1,126 @@
+name: Bench (5 decks, Ryoka friend)
+on:
+  push:
+    branches: [bench/uaf-5decks-20261223]
+  workflow_dispatch:
+    inputs:
+      games: { description: "heuristic games per deck", default: "200" }
+      search_games: { description: "search games per deck", default: "4" }
+      search_n: { description: "search_n for search tier", default: "128" }
+      seed: { description: "base seed (CRN)", default: "20261223" }
+permissions:
+  contents: write
+concurrency:
+  group: bench-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  bench:
+    name: ${{ matrix.tier }} ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { tier: heuristic, name: deck1-base-2spd, cards: "[302424, 302464, 302564, 302644, 302484, 301884]" }
+          - { tier: heuristic, name: deck2-3spd, cards: "[302424, 302464, 302754, 302564, 302484, 301884]" }
+          - { tier: heuristic, name: deck3-sta-link, cards: "[302754, 302864, 302584, 302734, 303064, 301884]" }
+          - { tier: heuristic, name: deck4-pwr-guts, cards: "[302424, 302434, 302564, 302644, 302884, 301884]" }
+          - { tier: heuristic, name: deck5-balanced-link, cards: "[302464, 302584, 302734, 302644, 302484, 301884]" }
+          - { tier: search, name: deck1-base-2spd, cards: "[302424, 302464, 302564, 302644, 302484, 301884]" }
+          - { tier: search, name: deck2-3spd, cards: "[302424, 302464, 302754, 302564, 302484, 301884]" }
+          - { tier: search, name: deck3-sta-link, cards: "[302754, 302864, 302584, 302734, 303064, 301884]" }
+          - { tier: search, name: deck4-pwr-guts, cards: "[302424, 302434, 302564, 302644, 302884, 301884]" }
+          - { tier: search, name: deck5-balanced-link, cards: "[302464, 302584, 302734, 302644, 302484, 301884]" }
+    env:
+      TIER: ${{ matrix.tier }}
+      DECK: ${{ matrix.name }}
+      CARDS: ${{ matrix.cards }}
+      GAMES_IN: ${{ inputs.games || '500' }}
+      SEARCH_GAMES_IN: ${{ inputs.search_games || '32' }}
+      SEARCH_N_IN: ${{ inputs.search_n || '1024' }}
+      SEED: ${{ inputs.seed || '20261223' }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - uses: dtolnay/rust-toolchain@1.99.0
+      - name: validate and overlay
+        run: |
+          case "$GAMES_IN$SEARCH_GAMES_IN$SEARCH_N_IN$SEED" in *[!0-9]*) echo numeric-only; exit 1;; esac
+          if [ "$TIER" = heuristic ]; then GAMES=$GAMES_IN; SEARCH_N=0; else GAMES=$SEARCH_GAMES_IN; SEARCH_N=$SEARCH_N_IN; fi
+          echo "GAMES=$GAMES" >> "$GITHUB_ENV"; echo "SEARCH_N=$SEARCH_N" >> "$GITHUB_ENV"
+          printf '[sim]\ncards = %s\n' "$CARDS" > ai_config.toml
+          cat ai_config.toml
+          python3 scripts/check_data.py
+      - name: calc_score source audit (engine submodule)
+        run: |
+          { grep -R -n -A 60 "fn score_parts" umaai_next/crates; grep -R -n -A 20 "struct ScoreParts" umaai_next/crates; grep -R -n "pt_score_rate\|hint_pt_rate\|skill_score" umaai_next/crates/umasim/src | head -n 60; } > calc_score.txt 2>/dev/null || echo "score_parts not found" > calc_score.txt
+          head -n 120 calc_score.txt
+      - name: build bench
+        run: cargo build -p uaf-tools --release --bin bench
+      - name: run bench
+        run: |
+          start=$(date +%s)
+          ./target/release/bench --games "$GAMES" --search-n "$SEARCH_N" --seed "$SEED" | tee result.json
+          echo "elapsed_sec=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
+      - name: summary
+        if: always()
+        run: |
+          {
+            echo "### $TIER $DECK cards=$CARDS games=${GAMES:-?} search_n=${SEARCH_N:-?} seed=$SEED elapsed=${elapsed_sec:-?}s sha=${{ github.sha }}"
+            echo '```json'; cat result.json 2>/dev/null || echo "(no result)"; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-${{ matrix.tier }}-${{ matrix.name }}
+          path: |
+            result.json
+            ai_config.toml
+            calc_score.txt
+          retention-days: 14
+  aggregate:
+    needs: bench
+    if: always() && github.ref == 'refs/heads/bench/uaf-5decks-20261223'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: bench/uaf-5decks-20261223 }
+      - uses: actions/download-artifact@v4
+        with: { path: artifacts }
+      - name: merge results
+        env:
+          RUN_ID: ${{ github.run_id }}
+          SHA: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+          rows=[]
+          for p in sorted(pathlib.Path('artifacts').rglob('result.json')):
+              tier_deck=p.parent.name.replace('bench-','',1)
+              try: d=json.load(open(p))
+              except Exception as e: d={'error':str(e)}
+              rows.append({'job':tier_deck,'result':d})
+          calc=''
+          for p in sorted(pathlib.Path('artifacts').rglob('calc_score.txt')):
+              t=p.read_text(errors='ignore')
+              if 'calc_score' in t and len(t)>len(calc): calc=t
+              if calc: break
+          out={'run_id':os.environ.get('RUN_ID'),'sha':os.environ.get('SHA'),'rows':rows,'calc_score_excerpt':calc[:8000]}
+          pathlib.Path('docs').mkdir(exist_ok=True)
+          pathlib.Path('docs/bench-5decks-20261223.json').write_text(json.dumps(out,ensure_ascii=False,indent=2))
+          lines=['# UAF 5 decks bench 2026-12-23','',f"run {out['run_id']} sha {out['sha']}",'','| job | games | mean | stdev | p50 | p90 | max | apex_ce | all_win | avg_level | cards |','|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|']
+          for r in rows:
+              d=r['result']; s=d.get('summary',d)
+              lines.append(f"| {r['job']} | {s.get('games')} | {s.get('mean')} | {s.get('stdev')} | {s.get('p50')} | {s.get('p90')} | {s.get('max')} | {s.get('apex_ce')} | {s.get('all_win_rate')} | {s.get('avg_total_level')} | {d.get('cards')} |")
+          lines += ['','## calc_score excerpt','```',calc[:8000],'```']
+          pathlib.Path('docs/bench-5decks-20261223.md').write_text('\n'.join(lines)+'\n')
+          print('\n'.join(lines))
+          PY
+      - name: commit results
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/bench-5decks-20261223.json docs/bench-5decks-20261223.md
+          git diff --cached --quiet && echo "no change" || { git commit -m "bench: 5 decks results run ${{ github.run_id }} [skip ci]"; git push; }
