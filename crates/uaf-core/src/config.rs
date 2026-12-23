@@ -162,8 +162,8 @@ impl UafConfig {
     /// 载入：默认层文件 + 显式指定的覆盖层文件
     pub fn load(base: impl AsRef<Path>, overlay: Option<&Path>) -> Result<Self> {
         let base = base.as_ref();
-        let base_text =
-            std::fs::read_to_string(base).with_context(|| format!("读取剧本配置失败: {}", base.display()))?;
+        let base_text = std::fs::read_to_string(base)
+            .with_context(|| format!("读取剧本配置失败: {}", base.display()))?;
         let overlay_text = match overlay {
             Some(path) => Some(
                 std::fs::read_to_string(path)
@@ -176,14 +176,20 @@ impl UafConfig {
     }
 
     /// 载入：默认层 + 约定覆盖层（`<dir>/uaf_config.toml`，存在才合并）
-    pub fn load_with_overlay_file(base_dir: impl AsRef<Path>, dir: impl AsRef<Path>) -> Result<Self> {
+    pub fn load_with_overlay_file(
+        base_dir: impl AsRef<Path>,
+        dir: impl AsRef<Path>,
+    ) -> Result<Self> {
         let overlay = dir.as_ref().join(UAF_CONFIG_FILE);
         let overlay = overlay.exists().then_some(overlay);
         Self::load(base_dir.as_ref().join(UAF_CONFIG_FILE), overlay.as_deref())
     }
 
     fn validate(&self) -> Result<()> {
-        ensure!(!self.trainer.sample_order.is_empty(), "trainer.sample_order 不能为空");
+        ensure!(
+            !self.trainer.sample_order.is_empty(),
+            "trainer.sample_order 不能为空"
+        );
         for &index in &self.trainer.sample_order {
             ensure!(
                 index <= TRAIN_INDEX_MAX,
@@ -252,7 +258,8 @@ mod tests {
 
     #[test]
     fn unknown_key_rejected() {
-        let base = std::fs::read_to_string(testing::data_dir().join(UAF_CONFIG_FILE)).expect("读取配置");
+        let base =
+            std::fs::read_to_string(testing::data_dir().join(UAF_CONFIG_FILE)).expect("读取配置");
         assert!(UafConfig::parse(&base, Some("[search]\nunknown = 1\n")).is_err());
     }
 }
