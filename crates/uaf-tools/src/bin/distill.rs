@@ -16,7 +16,7 @@ use uaf_core::game::{Action, Color, Stage, TrainingPreview};
 use uaf_core::heads::distilled_head::{
     DISTILLED_CAND_DIM, DISTILLED_STATE_DIM, action_group, extract_cand_features, extract_state_features,
 };
-use uaf_core::search::search_root;
+use uaf_core::search::search_root_with_trainer;
 use uaf_core::{UafConfig, UafData, UafTrainer, build_game, value};
 use umaai::Config;
 use umaai_core::Data;
@@ -30,6 +30,7 @@ struct DistillCandSample {
     group: usize,
     base_score: f64,
     target_ce: f64,
+    candidate_n: usize,
     cand: [f32; DISTILLED_CAND_DIM],
 }
 
@@ -108,7 +109,7 @@ fn main() -> Result<()> {
                     let turn_seed = game_seed
                         .wrapping_mul(0x9E37_79B9_7F4A_7C15)
                         .wrapping_add(game.turn() as u64);
-                    let out = search_root(&game, &uaf_cfg, turn_seed)?;
+                    let out = search_root_with_trainer(&game, &uaf_cfg, turn_seed, &rollout_trainer)?;
                     let base_scores = value::score_actions(&game, &actions);
                     let best_base = base_scores
                         .iter()
@@ -144,6 +145,7 @@ fn main() -> Result<()> {
                             group: action_group(action),
                             base_score: base_scores[idx],
                             target_ce: out.candidate_ce[idx],
+                            candidate_n: out.candidate_n[idx],
                             cand,
                         });
                     }
