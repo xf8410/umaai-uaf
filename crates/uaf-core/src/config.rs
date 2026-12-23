@@ -209,7 +209,7 @@ impl Default for UafConfig {
         Self {
             trainer: TrainerConfig {
                 sample_order: vec![0, 1, 2, 3, 4],
-                use_distilled: true,
+                use_distilled: false,
             },
             search: SearchScopeConfig {
                 scheme: SearchSchemeKind::Race,
