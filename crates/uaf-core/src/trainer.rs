@@ -206,10 +206,10 @@ mod tests {
         assert_eq!(actions[best], Action::Rest, "极低体力时应优先选择休息");
 
         // 挂载全零蒸馏头应与纯手写结果逐位一致
-        let zero_trainer = UafTrainer::with_distilled(
-            UafConfig::default(),
-            Some(Arc::new(DistilledPolicy::zeros())),
-        );
+        let mut cfg = UafConfig::default();
+        cfg.trainer.use_distilled = true;
+        let zero_trainer =
+            UafTrainer::with_distilled(cfg, Some(Arc::new(DistilledPolicy::zeros())));
         assert!(zero_trainer.has_distilled());
         assert_eq!(
             zero_trainer.score_actions(&game, &actions),
