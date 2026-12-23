@@ -149,7 +149,13 @@ pub struct UafState {
 impl Default for UafState {
     fn default() -> Self {
         Self {
-            training_color: [Color::Blue, Color::Red, Color::Yellow, Color::Blue, Color::Red],
+            training_color: [
+                Color::Blue,
+                Color::Red,
+                Color::Yellow,
+                Color::Blue,
+                Color::Red,
+            ],
             training_level: [[1; 5]; 3],
             win_history: [[[false; 5]; 3]; 5],
             last_turn_not_train: false,
@@ -333,7 +339,13 @@ mod tests {
     #[test]
     fn apply_xiangtan_updates_colors_and_remain() -> Result<()> {
         let mut st = UafState {
-            training_color: [Color::Blue, Color::Red, Color::Yellow, Color::Blue, Color::Red],
+            training_color: [
+                Color::Blue,
+                Color::Red,
+                Color::Yellow,
+                Color::Blue,
+                Color::Red,
+            ],
             xiangtan_remain: 3,
             ..UafState::default()
         };
@@ -341,7 +353,13 @@ mod tests {
         assert_eq!(st.xiangtan_remain, 2);
         assert_eq!(
             st.training_color,
-            [Color::Red, Color::Red, Color::Yellow, Color::Red, Color::Red]
+            [
+                Color::Red,
+                Color::Red,
+                Color::Yellow,
+                Color::Red,
+                Color::Red
+            ]
         );
         Ok(())
     }
