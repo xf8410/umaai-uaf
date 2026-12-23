@@ -37,7 +37,13 @@ fn make_blank_game() -> Result<UafGame> {
 fn training_preview_reflects_link_red_blue_buff_and_xiahesu() -> Result<()> {
     let mut game = make_blank_game()?;
     // 盘面设为 3 蓝 1 红 1 黄：速/耐/力为蓝，根为红，智为黄
-    game.uaf.training_color = [Color::Blue, Color::Blue, Color::Blue, Color::Red, Color::Yellow];
+    game.uaf.training_color = [
+        Color::Blue,
+        Color::Blue,
+        Color::Blue,
+        Color::Red,
+        Color::Yellow,
+    ];
     let base_preview = game.preview_training();
     // 3 蓝连击：速训(0)基础 [12,0,1,0,0,6]，连击 +1 耐 +1 力 +2 PT，主属性 ×1.20
     assert_eq!(base_preview.train_value_lower[0], [12, 0, 1, 0, 0, 6]);
@@ -52,7 +58,10 @@ fn training_preview_reflects_link_red_blue_buff_and_xiahesu() -> Result<()> {
     // 激活红 Buff（3 同色 +45% 主属性）
     game.uaf.buff_num[1] = 2;
     let red_preview = game.preview_training();
-    assert_eq!(red_preview.train_value[0][0], (14.0 * 1.45_f64).floor() as i32);
+    assert_eq!(
+        red_preview.train_value[0][0],
+        (14.0 * 1.45_f64).floor() as i32
+    );
 
     // 激活蓝 Buff（五维 + floor(level_gain/2)+1，PT +20；空人头 level_gain=3 → +2）
     game.uaf.buff_num[1] = 0;
@@ -127,7 +136,12 @@ fn five_tournaments_and_turn_77_all_win_settlement() -> Result<()> {
         game.stage = Stage::End;
         game.set_rule_master(1000 + idx as u64);
         game.run_stage(&RandomTrainer, &mut decision)?;
-        assert_eq!(game.uaf.xiangtan_remain, 3, "第 {} 届运动会后应重置相谈为 3", idx + 1);
+        assert_eq!(
+            game.uaf.xiangtan_remain,
+            3,
+            "第 {} 届运动会后应重置相谈为 3",
+            idx + 1
+        );
     }
 
     // 5 届均 15 胜 -> 终局 turn 77 发放全胜奖励（+55 全属性 +180 PT）+ 1200 级（+60 PT）
@@ -204,6 +218,9 @@ fn full_78_turn_fixed_seed_is_bit_deterministic() -> Result<()> {
     assert_eq!(g1, g2, "同一种子两局 78 回合推进必须逐位一致");
     assert_eq!(g1.turn(), MAX_TURN);
     assert_eq!(g1.stage, Stage::End);
-    assert!(g1.uaf.total_level() > 15, "整局训练后竞技总等级应高于初值 15");
+    assert!(
+        g1.uaf.total_level() > 15,
+        "整局训练后竞技总等级应高于初值 15"
+    );
     Ok(())
 }
