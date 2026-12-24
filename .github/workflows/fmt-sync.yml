@@ -1,0 +1,23 @@
+name: Fmt sync (temporary)
+on:
+  push:
+    branches: [sync/upstream-20261224]
+    paths: [".github/workflows/fmt-sync.yml"]
+permissions:
+  contents: write
+jobs:
+  fmt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: sync/upstream-20261224, submodules: true }
+      - uses: dtolnay/rust-toolchain@1.99.0
+        with: { components: rustfmt }
+      - run: cargo fmt --all
+      - name: commit formatting
+        run: |
+          git config user.name "xf8410"
+          git config user.email "1421506586@qq.com"
+          git add -A
+          git diff --cached --quiet && echo "already formatted" || { git commit -m "style: cargo fmt after upstream sync"; git push origin HEAD:sync/upstream-20261224; }
