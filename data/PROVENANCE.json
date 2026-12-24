@@ -41,8 +41,16 @@
       "bytes": 1439
     },
     "distilled_apex.toml": {
-      "sha256": "731c20f6a24b5f66f0a549f9d73344eaa9c1cb61b492a529cf455eec639d52f0",
-      "bytes": 18575
+      "sha256": "42ae2e4542f803f11b69267e4f0a61982a6548852720a9c7dbda772834577ae0",
+      "bytes": 18558
     }
+  },
+  "distilled_weights_provenance": {
+    "run_id": 51541661407,
+    "method": "two-round ExIt 32 games x search2048 per round (16 shards x2), fit epochs350",
+    "samples": 4352,
+    "unique_games": 64,
+    "bench_ab": "200 vs 200 games search512 same seeds, delta_mean +1494.5 delta_apex_ce +1297.7 gate_pass true",
+    "date": "2026-12-24"
   }
 }
