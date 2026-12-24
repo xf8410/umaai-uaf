@@ -1,0 +1,204 @@
+name: Distill retrain ExIt + bench AB (20261224)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  collect1:
+    name: collect1 shard${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - uses: dtolnay/rust-toolchain@1.99.0
+      - name: collect round1 no-distilled 2 games x2048
+        run: |
+          SEED=$((20261223 + ${{ matrix.shard }} * 2))
+          start=$(date +%s)
+          cargo run -p uaf-tools --release --bin distill -- --games 2 --search-n 2048 --seed $SEED --no-distilled --out samples1-${{ matrix.shard }}.jsonl
+          echo "elapsed_sec=$(( $(date +%s) - start ))" | tee timing1-${{ matrix.shard }}.txt
+          wc -l samples1-${{ matrix.shard }}.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: samples1-${{ matrix.shard }}
+          path: |
+            samples1-${{ matrix.shard }}.jsonl
+            timing1-${{ matrix.shard }}.txt
+          retention-days: 14
+  fit1:
+    needs: collect1
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install numpy
+      - uses: actions/download-artifact@v4
+        with: { pattern: samples1-*, path: art1 }
+      - name: merge and fit round1
+        run: |
+          cat art1/samples1-*/samples1-*.jsonl > samples1.jsonl
+          wc -l samples1.jsonl
+          python3 scripts/fit_distilled.py --input samples1.jsonl --output weights1.toml --epochs 350 --report-json fit1-report.json
+          python3 - <<'PY'
+          import tomllib
+          d=tomllib.load(open("weights1.toml","rb"))
+          dead=all(v==0 for row in d["w_state"] for v in row)
+          print("w_state_dead=",dead)
+          raise SystemExit(1 if dead else 0)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fit1
+          path: |
+            weights1.toml
+            samples1.jsonl
+            fit1-report.json
+          retention-days: 14
+  collect2:
+    name: collect2 shard${{ matrix.shard }}
+    needs: fit1
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - uses: dtolnay/rust-toolchain@1.99.0
+      - uses: actions/download-artifact@v4
+        with: { name: fit1, path: fit1art }
+      - name: collect round2 with round1 head 2 games x2048
+        run: |
+          cp fit1art/weights1.toml data/distilled_apex.toml
+          SEED=$((20261323 + ${{ matrix.shard }} * 2))
+          start=$(date +%s)
+          cargo run -p uaf-tools --release --bin distill -- --games 2 --search-n 2048 --seed $SEED --out samples2-${{ matrix.shard }}.jsonl
+          echo "elapsed_sec=$(( $(date +%s) - start ))" | tee timing2-${{ matrix.shard }}.txt
+          wc -l samples2-${{ matrix.shard }}.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: samples2-${{ matrix.shard }}
+          path: |
+            samples2-${{ matrix.shard }}.jsonl
+            timing2-${{ matrix.shard }}.txt
+          retention-days: 14
+  fit2:
+    needs: [fit1, collect2]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install numpy
+      - uses: actions/download-artifact@v4
+        with: { name: fit1, path: fit1art }
+      - uses: actions/download-artifact@v4
+        with: { pattern: samples2-*, path: art2 }
+      - name: merge both rounds and fit final
+        run: |
+          cat fit1art/samples1.jsonl art2/samples2-*/samples2-*.jsonl > samples-all.jsonl
+          wc -l samples-all.jsonl fit1art/samples1.jsonl
+          python3 scripts/fit_distilled.py --input samples-all.jsonl --output distilled_apex.toml --epochs 350 --report-json fit2-report.json
+          python3 - <<'PY'
+          import tomllib,hashlib
+          b=open("distilled_apex.toml","rb").read()
+          d=tomllib.loads(b.decode())
+          dead=all(v==0 for row in d["w_state"] for v in row)
+          print("w_state_dead=",dead,"sha256=",hashlib.sha256(b).hexdigest(),"bytes=",len(b))
+          raise SystemExit(1 if dead else 0)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fit2-final
+          path: |
+            distilled_apex.toml
+            fit2-report.json
+            fit1art/fit1-report.json
+          retention-days: 30
+  bench-ab:
+    name: bench-${{ matrix.mode }} shard${{ matrix.shard }}
+    needs: fit2
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [on, off]
+        shard: [0,1,2,3,4,5,6,7]
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - uses: dtolnay/rust-toolchain@1.99.0
+      - uses: actions/download-artifact@v4
+        if: matrix.mode == 'on'
+        with: { name: fit2-final, path: fit2art }
+      - name: bench 25 games search512 same seeds
+        run: |
+          if [ "${{ matrix.mode }}" = on ]; then cp fit2art/distilled_apex.toml data/distilled_apex.toml; EXTRA=""; else EXTRA="--no-distilled"; fi
+          SEED=$((20261423 + ${{ matrix.shard }} * 25))
+          start=$(date +%s)
+          cargo run -p uaf-tools --release --bin bench -- --games 25 --search-n 512 --seed $SEED $EXTRA > result-${{ matrix.mode }}-${{ matrix.shard }}.json
+          echo "elapsed_sec=$(( $(date +%s) - start ))" | tee timing-bench-${{ matrix.mode }}-${{ matrix.shard }}.txt
+          cat result-${{ matrix.mode }}-${{ matrix.shard }}.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: benchab-${{ matrix.mode }}-${{ matrix.shard }}
+          path: |
+            result-${{ matrix.mode }}-${{ matrix.shard }}.json
+            timing-bench-${{ matrix.mode }}-${{ matrix.shard }}.txt
+          retention-days: 30
+  aggregate:
+    needs: [fit2, bench-ab]
+    if: always() && needs.fit2.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: benchab-*, path: ab }
+      - uses: actions/download-artifact@v4
+        with: { name: fit2-final, path: fit2art }
+      - name: aggregate gate
+        run: |
+          python3 - <<'PY'
+          import json,pathlib,statistics
+          out={}
+          for mode in ("on","off"):
+              rows=[]
+              for p in sorted(pathlib.Path("ab").rglob(f"result-{mode}-*.json")):
+                  d=json.load(open(p)); rows.append(d)
+              def wavg(key):
+                  return sum(r["summary"][key]*r["games"] for r in rows)/sum(r["games"] for r in rows)
+              out[mode]={"shards":len(rows),"games":sum(r["games"] for r in rows),
+                "mean":wavg("mean"),"apex_ce":wavg("apex_ce"),"all_win_rate":wavg("all_win_rate"),
+                "avg_total_level":wavg("avg_total_level"),"cards":rows[0]["cards"] if rows else None,
+                "search_n":rows[0]["search_n"] if rows else None,"distilled_active":rows[0]["distilled_active"] if rows else None,
+                "shard_means":[r["summary"]["mean"] for r in rows],"shard_apex":[r["summary"]["apex_ce"] for r in rows]}
+          out["delta_mean"]=out["on"]["mean"]-out["off"]["mean"]
+          out["delta_apex_ce"]=out["on"]["apex_ce"]-out["off"]["apex_ce"]
+          out["gate_pass"]=bool(out["on"]["games"]>=200 and out["off"]["games"]>=200 and out["delta_mean"]>=0 and out["delta_apex_ce"]>=0)
+          pathlib.Path("gate.json").write_text(json.dumps(out,indent=2,ensure_ascii=False))
+          print(json.dumps(out,indent=2,ensure_ascii=False))
+          PY
+          cat gate.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: distill-retrain-summary
+          path: |
+            gate.json
+            fit2art/distilled_apex.toml
+            fit2art/fit2-report.json
+          retention-days: 30
+      - name: gate verdict
+        run: python3 -c "import json,sys; d=json.load(open('gate.json')); print('gate_pass=',d['gate_pass']); sys.exit(0 if d['gate_pass'] else 1)"
