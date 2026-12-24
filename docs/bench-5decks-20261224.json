@@ -1,0 +1,337 @@
+{
+  "run_id": 51541555756,
+  "sha": "cb6c7d76f28944a7ff2574cbdf80183fce506451",
+  "note": "new口径 upstream0.4.1式9提交同步后, distilled on, heuristic500 + search32x1024, seed20261223, friend Ryoka 301884 all decks",
+  "rows": [
+    {
+      "job": "heuristic-deck1-base-2spd",
+      "result": {
+        "cards": [
+          302424,
+          302464,
+          302564,
+          302644,
+          302484,
+          301884
+        ],
+        "distilled_active": true,
+        "games": 500,
+        "search_n": 0,
+        "seed": 20261223,
+        "summary": {
+          "all_win_rate": 0.568,
+          "apex_ce": 44326.1,
+          "apex_ess": 324.7,
+          "apex_ess_ratio": 0.6494,
+          "avg_total_level": 1249.9,
+          "games": 500,
+          "max": 48732.6,
+          "mean": 43650.2,
+          "p50": 43821.7,
+          "p90": 45938.4,
+          "p95": 46450.9,
+          "raw_mean": 42384.7,
+          "stdev": 1969.7
+        },
+        "uma": 100101
+      }
+    },
+    {
+      "job": "heuristic-deck2-3spd",
+      "result": {
+        "cards": [
+          302424,
+          302464,
+          302754,
+          302564,
+          302484,
+          301884
+        ],
+        "distilled_active": true,
+        "games": 500,
+        "search_n": 0,
+        "seed": 20261223,
+        "summary": {
+          "all_win_rate": 0.422,
+          "apex_ce": 43656.9,
+          "apex_ess": 338.3,
+          "apex_ess_ratio": 0.6766,
+          "avg_total_level": 1213.5,
+          "games": 500,
+          "max": 48314.0,
+          "mean": 43068.0,
+          "p50": 43237.9,
+          "p90": 45132.9,
+          "p95": 45798.4,
+          "raw_mean": 41678.9,
+          "stdev": 1861.7
+        },
+        "uma": 100101
+      }
+    },
+    {
+      "job": "heuristic-deck3-sta-link",
+      "result": {
+        "cards": [
+          302754,
+          302864,
+          302584,
+          302734,
+          303064,
+          301884
+        ],
+        "distilled_active": true,
+        "games": 500,
+        "search_n": 0,
+        "seed": 20261223,
+        "summary": {
+          "all_win_rate": 0.616,
+          "apex_ce": 44412.6,
+          "apex_ess": 277.6,
+          "apex_ess_ratio": 0.5552,
+          "avg_total_level": 1285.5,
+          "games": 500,
+          "max": 48555.7,
+          "mean": 43491.1,
+          "p50": 43587.9,
+          "p90": 46260.0,
+          "p95": 47022.4,
+          "raw_mean": 42165.1,
+          "stdev": 2288.9
+        },
+        "uma": 100101
+      }
+    },
+    {
+      "job": "heuristic-deck4-pwr-guts",
+      "result": {
+        "cards": [
+          302424,
+          302434,
+          302564,
+          302644,
+          302884,
+          301884
+        ],
+        "distilled_active": true,
+        "games": 500,
+        "search_n": 0,
+        "seed": 20261223,
+        "summary": {
+          "all_win_rate": 0.59,
+          "apex_ce": 41302.7,
+          "apex_ess": 293.1,
+          "apex_ess_ratio": 0.5862,
+          "avg_total_level": 1242.6,
+          "games": 500,
+          "max": 45596.9,
+          "mean": 40431.6,
+          "p50": 40675.9,
+          "p90": 43104.2,
+          "p95": 43608.9,
+          "raw_mean": 39418.2,
+          "stdev": 2239.3
+        },
+        "uma": 100101
+      }
+    },
+    {
+      "job": "heuristic-deck5-balanced-link",
+      "result": {
+        "cards": [
+          302464,
+          302584,
+          302734,
+          302644,
+          302484,
+          301884
+        ],
+        "distilled_active": true,
+        "games": 500,
+        "search_n": 0,
+        "seed": 20261223,
+        "summary": {
+          "all_win_rate": 0.722,
+          "apex_ce": 43504.1,
+          "apex_ess": 270.8,
+          "apex_ess_ratio": 0.5416,
+          "avg_total_level": 1307.0,
+          "games": 500,
+          "max": 48418.5,
+          "mean": 42542.6,
+          "p50": 42868.3,
+          "p90": 45070.0,
+          "p95": 46166.2,
+          "raw_mean": 41440.2,
+          "stdev": 2357.4
+        },
+        "uma": 100101
+      }
+    },
+    {
+      "job": "search-deck1-base-2spd",
+      "result": {
+        "cards": [
+          302424,
+          302464,
+          302564,
+          302644,
+          302484,
+          301884
+        ],
+        "distilled_active": true,
+        "games": 32,
+        "search_n": 1024,
+        "seed": 20261223,
+        "summary": {
+          "all_win_rate": 0.9688,
+          "apex_ce": 47384.5,
+          "apex_ess": 22.8,
+          "apex_ess_ratio": 0.714,
+          "avg_total_level": 1291.7,
+          "games": 32,
+          "max": 49882.1,
+          "mean": 46816.2,
+          "p50": 47014.1,
+          "p90": 49009.2,
+          "p95": 49104.9,
+          "raw_mean": 45422.9,
+          "stdev": 1840.4
+        },
+        "uma": 100101
+      }
+    },
+    {
+      "job": "search-deck2-3spd",
+      "result": {
+        "cards": [
+          302424,
+          302464,
+          302754,
+          302564,
+          302484,
+          301884
+        ],
+        "distilled_active": true,
+        "games": 32,
+        "search_n": 1024,
+        "seed": 20261223,
+        "summary": {
+          "all_win_rate": 0.9063,
+          "apex_ce": 46617.7,
+          "apex_ess": 25.0,
+          "apex_ess_ratio": 0.7802,
+          "avg_total_level": 1252.2,
+          "games": 32,
+          "max": 48949.6,
+          "mean": 46246.2,
+          "p50": 46439.8,
+          "p90": 47998.5,
+          "p95": 48201.3,
+          "raw_mean": 44729.0,
+          "stdev": 1440.3
+        },
+        "uma": 100101
+      }
+    },
+    {
+      "job": "search-deck3-sta-link",
+      "result": {
+        "cards": [
+          302754,
+          302864,
+          302584,
+          302734,
+          303064,
+          301884
+        ],
+        "distilled_active": true,
+        "games": 32,
+        "search_n": 1024,
+        "seed": 20261223,
+        "summary": {
+          "all_win_rate": 0.9688,
+          "apex_ce": 48117.7,
+          "apex_ess": 25.9,
+          "apex_ess_ratio": 0.8109,
+          "avg_total_level": 1312.6,
+          "games": 32,
+          "max": 50073.8,
+          "mean": 47798.8,
+          "p50": 47762.9,
+          "p90": 49433.5,
+          "p95": 49443.8,
+          "raw_mean": 46414.1,
+          "stdev": 1331.1
+        },
+        "uma": 100101
+      }
+    },
+    {
+      "job": "search-deck4-pwr-guts",
+      "result": {
+        "cards": [
+          302424,
+          302434,
+          302564,
+          302644,
+          302884,
+          301884
+        ],
+        "distilled_active": true,
+        "games": 32,
+        "search_n": 1024,
+        "seed": 20261223,
+        "summary": {
+          "all_win_rate": 1.0,
+          "apex_ce": 44132.9,
+          "apex_ess": 26.3,
+          "apex_ess_ratio": 0.822,
+          "avg_total_level": 1271.9,
+          "games": 32,
+          "max": 45888.4,
+          "mean": 43838.2,
+          "p50": 43906.1,
+          "p90": 45594.0,
+          "p95": 45594.1,
+          "raw_mean": 42762.3,
+          "stdev": 1297.6
+        },
+        "uma": 100101
+      }
+    },
+    {
+      "job": "search-deck5-balanced-link",
+      "result": {
+        "cards": [
+          302464,
+          302584,
+          302734,
+          302644,
+          302484,
+          301884
+        ],
+        "distilled_active": true,
+        "games": 32,
+        "search_n": 1024,
+        "seed": 20261223,
+        "summary": {
+          "all_win_rate": 1.0,
+          "apex_ce": 46463.0,
+          "apex_ess": 25.6,
+          "apex_ess_ratio": 0.7998,
+          "avg_total_level": 1324.2,
+          "games": 32,
+          "max": 48483.7,
+          "mean": 46082.7,
+          "p50": 46407.5,
+          "p90": 47704.6,
+          "p95": 47959.8,
+          "raw_mean": 44930.3,
+          "stdev": 1526.3
+        },
+        "uma": 100101
+      }
+    }
+  ]
+}
