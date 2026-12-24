@@ -4,7 +4,11 @@ use anyhow::{Result, ensure};
 use rand::Rng;
 use umasim::game::PersonType;
 
+use super::distribute::RYOKA_CHARA_ID;
 use super::{Color, UafGame, UafState, Xiangtan};
+
+/// 1..=5 同色连击基础体力消耗表（3 连击与 4 连击同为 17，5 连击为 18）
+const LINK_VITAL_COST: [i32; 6] = [15, 15, 16, 17, 17, 18];
 
 /// 当回合 5 项训练的只读预览快照（供决策、估值、CLI 面板与结算共用）
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -174,6 +178,9 @@ impl UafGame {
                             wiz_vital_bonuses[train] += eff.wiz_vital_bonus;
                         }
                     }
+                } else if person.person_type == PersonType::Npc && person.chara_id == RYOKA_CHARA_ID {
+                    // 编成外凉花（非卡凉花）计入参加サポカ数，影响 card_num_level_bonus 查表与人头倍率
+                    card_num += 1;
                 }
             }
 
@@ -181,11 +188,7 @@ impl UafGame {
             preview.shining_num[train] = shining_num;
 
             let base_gain = 3 + self.data.card_num_level_bonus[card_num.min(5)];
-            let shining_scaled = if shining_num > 0 {
-                base_gain * 2
-            } else {
-                base_gain
-            };
+            let shining_scaled = if shining_num > 0 { base_gain * 2 } else { base_gain };
             let not_train_bonus = if self.uaf.last_turn_not_train { 3 } else { 0 };
             preview.level_gain[train] = shining_scaled + link_num + not_train_bonus;
         }
@@ -226,77 +229,82 @@ impl UafGame {
                 * mot_factor
                 * youqing_muls[train];
 
+            // 同色连击附加基础值：副属性 floor((link_lv + 1) / 2)（夏合宿全设施强制 Lv5 → 3），连击 SP 为 color_num - 1
+            let mut link_add = [0i32; 6];
+            if color_num >= 2 {
+                for (i, slot) in link_add.iter_mut().enumerate().take(5) {
+                    if i != train && colors[i].as_index() == color {
+                        *slot = if is_xiahesu {
+                            3
+                        } else {
+                            let splevel = self.uaf.training_level[color][i];
+                            if splevel < 30 {
+                                1
+                            } else if splevel < 50 {
+                                2
+                            } else {
+                                3
+                            }
+                        };
+                    }
+                }
+                link_add[5] = (color_num - 1) as i32;
+            }
+
+            let link_mul = if color_num >= 2 {
+                1.0 + 0.01 * f64::from(link_bonus_table[color_num])
+            } else {
+                1.0
+            };
+            let red_mul = if self.uaf.buff_num[1] > 0 {
+                1.0 + 0.01 * f64::from(self.data.red_buff_bonus[color_num])
+            } else {
+                1.0
+            };
+
             let mut lower = [0i32; 6];
+            let mut val = [0i32; 6];
             for i in 0..6 {
-                if basic[i] > 0 {
-                    let basic_lower = basic[i] + bonuses[train][i];
+                // 先将连击基础值并入基础值再乘 card_mul；若原基础值为 0（因连击从 0 变正），不吃支援卡 bonus 与成长率
+                let raw_f = if basic[i] > 0 {
                     let uma_mul = if i < 5 {
                         1.0 + 0.01 * f64::from(self.base.uma.five_status_bonus[i])
                     } else {
                         1.0
                     };
-                    lower[i] = (f64::from(basic_lower) * card_mul * uma_mul)
+                    let base_lower = basic[i] + bonuses[train][i];
+                    lower[i] = (f64::from(base_lower) * card_mul * uma_mul)
                         .floor()
                         .clamp(0.0, 100.0) as i32;
-                }
-            }
-            preview.train_value_lower[train] = lower;
+                    f64::from(base_lower + link_add[i]) * card_mul * uma_mul
+                } else if link_add[i] > 0 {
+                    f64::from(link_add[i]) * card_mul
+                } else {
+                    0.0
+                };
 
-            let mut val = lower;
-            // 同色连击基础值加成与主属性连击倍率
-            if color_num >= 2 {
-                for (i, slot) in val.iter_mut().enumerate().take(5) {
-                    if i != train && colors[i].as_index() == color {
-                        let splevel = self.uaf.training_level[color][i];
-                        let link_add = if splevel < 30 {
-                            1
-                        } else if splevel < 50 {
-                            2
-                        } else {
-                            3
-                        };
-                        *slot += link_add;
+                // 连击倍率、大会胜场加成与红 Buff 统一浮点连乘，之后叠加蓝 Buff 再一次性截断取整
+                let mut fval = raw_f * uaf_mul;
+                if i == train {
+                    fval *= link_mul * red_mul;
+                }
+                if self.uaf.buff_num[0] > 0 {
+                    if i < 5 {
+                        fval += f64::from(preview.level_gain[i] / 2 + 1);
+                    } else {
+                        fval += 20.0;
                     }
                 }
-                val[5] += (color_num - 1) as i32;
-
-                let link_mul = 1.0 + 0.01 * f64::from(link_bonus_table[color_num]);
-                val[train] = (f64::from(val[train]) * link_mul).floor() as i32;
+                val[i] = fval.floor().clamp(0.0, 100.0) as i32;
             }
-
-            // 剧本胜场训练加成
-            for slot in &mut val {
-                *slot = (f64::from(*slot) * uaf_mul).floor() as i32;
-            }
-
-            // 红 Buff（仅主属性）
-            if self.uaf.buff_num[1] > 0 {
-                let red_mul = 1.0 + 0.01 * f64::from(self.data.red_buff_bonus[color_num]);
-                val[train] = (f64::from(val[train]) * red_mul).floor() as i32;
-            }
-
-            // 蓝 Buff（五维 + floor(level_gain/2)+1，PT +20）
-            if self.uaf.buff_num[0] > 0 {
-                for (i, slot) in val.iter_mut().enumerate().take(5) {
-                    *slot += preview.level_gain[i] / 2 + 1;
-                }
-                val[5] += 20;
-            }
-
-            // 上层收益每项封顶 100
-            for slot in &mut val {
-                *slot = (*slot).clamp(0, 100);
-            }
+            preview.train_value_lower[train] = lower;
             preview.train_value[train] = val;
 
-            // 体力消耗（UAF 训练不回体力）
-            let vital_cost_basic = (15 + (color_num as i32 - 1) - wiz_vital_bonuses[train]).max(0);
-            let raw_vital_change =
-                -((f64::from(vital_cost_basic) * vital_cost_muls[train]).floor() as i32);
-            preview.vital_change[train] = raw_vital_change.clamp(
-                -self.base.uma.vital,
-                self.base.uma.max_vital - self.base.uma.vital,
-            );
+            // 体力消耗（UAF 训练不回体力；1..=5 连击基础消耗分别为 15/16/17/17/18）
+            let vital_cost_basic = (LINK_VITAL_COST[color_num] - wiz_vital_bonuses[train]).max(0);
+            let raw_vital_change = -((f64::from(vital_cost_basic) * vital_cost_muls[train]).floor() as i32);
+            preview.vital_change[train] =
+                raw_vital_change.clamp(-self.base.uma.vital, self.base.uma.max_vital - self.base.uma.vital);
 
             // 失败率二次公式
             let dif = (x0 - f64::from(self.base.uma.vital)).max(0.0);
@@ -314,12 +322,7 @@ impl UafGame {
     }
 
     /// 执行训练动作（含相谈、失败率判定、收益/等级/羁绊/Hint/凉花点击与 Buff 递减）
-    pub(crate) fn execute_train(
-        &mut self,
-        train: usize,
-        xiangtan: Xiangtan,
-        rng: &mut impl Rng,
-    ) -> Result<()> {
+    pub(crate) fn execute_train(&mut self, train: usize, xiangtan: Xiangtan, rng: &mut impl Rng) -> Result<()> {
         ensure!(train < 5, "训练下标越界: {train}");
         self.uaf.apply_xiangtan(xiangtan)?;
 
@@ -334,6 +337,8 @@ impl UafGame {
                 self.add_all_uaf_status(-4);
                 self.base.uma.add_motivation(-3);
                 self.add_vital(10);
+                self.base.uma.flags.bad_trainer = true;
+                self.base.uma.flags.ill.insert(umaai_core::Ill::BAD_TRAINER);
             } else {
                 self.add_uaf_status(train, -5);
                 self.base.uma.add_motivation(-1);
@@ -350,9 +355,7 @@ impl UafGame {
             let sel_color = self.uaf.training_color[train].as_index();
             for i in 0..5 {
                 if self.uaf.training_color[i].as_index() == sel_color {
-                    let next = (i32::from(self.uaf.training_level[sel_color][i])
-                        + preview.level_gain[i])
-                        .min(100);
+                    let next = (i32::from(self.uaf.training_level[sel_color][i]) + preview.level_gain[i]).min(100);
                     self.uaf.training_level[sel_color][i] = next as u8;
                 }
             }
@@ -404,30 +407,33 @@ impl UafGame {
             if !hint_candidates.is_empty() {
                 let pick = hint_candidates[rng.random_range(0..hint_candidates.len())];
                 self.add_jiban(pick, 5);
-                let hint_mul = if self.uaf.buff_num[2] > 0 { 2 } else { 1 };
-                if rng.random_range(0..2) == 0 {
-                    // 技能 Hint
-                    let lv = self
-                        .base
-                        .deck
-                        .get(pick)
-                        .map_or(1, |c| c.card_value().hint_level.max(1));
-                    self.base.uma.total_hints += lv * hint_mul;
-                } else {
-                    // 属性 Hint（黄 Buff 翻倍）
-                    let hb = self
-                        .base
-                        .deck
-                        .get(pick)
-                        .map_or([0; 6], |c| c.card_value().hint_bonus);
-                    if hb.iter().all(|&v| v == 0) {
-                        self.add_uaf_status(train, 6 * hint_mul);
-                        self.base.uma.skill_pt += 5 * hint_mul;
+                // 黄 Buff 生效时从同一名参加卡独立抽 2 次，可出现「技能 Hint + 属性」混合结果
+                let draws = if self.uaf.buff_num[2] > 0 { 2 } else { 1 };
+                for _ in 0..draws {
+                    if rng.random_range(0..2) == 0 {
+                        // 技能 Hint
+                        let lv = self
+                            .base
+                            .deck
+                            .get(pick)
+                            .map_or(1, |c| c.card_value().hint_level.max(1));
+                        self.base.uma.total_hints += lv;
                     } else {
-                        for (i, &v) in hb.iter().enumerate().take(5) {
-                            self.add_uaf_status(i, v * hint_mul);
+                        // 属性 Hint
+                        let hb = self
+                            .base
+                            .deck
+                            .get(pick)
+                            .map_or([0; 6], |c| c.card_value().hint_bonus);
+                        if hb.iter().all(|&v| v == 0) {
+                            self.add_uaf_status(train, 6);
+                            self.base.uma.skill_pt += 5;
+                        } else {
+                            for (i, &v) in hb.iter().enumerate().take(5) {
+                                self.add_uaf_status(i, v);
+                            }
+                            self.base.uma.skill_pt += hb[5];
                         }
-                        self.base.uma.skill_pt += hb[5] * hint_mul;
                     }
                 }
             }
@@ -443,5 +449,85 @@ impl UafGame {
         self.base.last_train = Some(train);
         self.uaf.last_turn_not_train = false;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use umasim::game::base::BasePerson;
+
+    use super::*;
+    use crate::game::Stage;
+    use crate::{UafData, testing};
+
+    fn make_clean_game() -> UafGame {
+        let data = Arc::new(UafData::load(testing::data_dir()).expect("加载 UafData 失败"));
+        let mut game = UafGame {
+            base: Default::default(),
+            persons: Vec::new(),
+            stage: Stage::Train,
+            uaf: UafState::default(),
+            strategy: None,
+            data,
+        };
+        game.base.turn = 10;
+        game.base.uma.vital = 100;
+        game.base.uma.max_vital = 100;
+        game.base.uma.motivation = 5; // 绝好调 (+20%)
+        game.base.uma.five_status_bonus = [20, 20, 20, 20, 20];
+        game.base.distribution = vec![Vec::new(); 5];
+        game
+    }
+
+    #[test]
+    fn link_vital_cost_matches_spec_for_4_and_5_links() {
+        let game = make_clean_game();
+        let p3 = game.preview_training_with_colors([Color::Blue, Color::Blue, Color::Blue, Color::Red, Color::Yellow]);
+        let p4 = game.preview_training_with_colors([Color::Blue, Color::Blue, Color::Blue, Color::Blue, Color::Yellow]);
+        let p5 = game.preview_training_with_colors([Color::Blue; 5]);
+        assert_eq!(p3.vital_change[0], -17);
+        assert_eq!(p4.vital_change[0], -17, "4 连击基础体力消耗应与 3 连击同为 17");
+        assert_eq!(p5.vital_change[0], -18, "5 连击基础体力消耗应为 18");
+    }
+
+    #[test]
+    fn non_card_ryoka_counts_for_both_link_and_card_num_level_bonus() {
+        let mut game = make_clean_game();
+        game.add_person(BasePerson {
+            person_index: 0,
+            person_type: PersonType::Npc,
+            train_type: -1,
+            chara_id: RYOKA_CHARA_ID,
+            friendship: 0,
+            is_hint: false,
+            card_id: None,
+        });
+        game.base.distribution[0].push(0);
+        let p = game.preview_training_with_colors([Color::Blue, Color::Red, Color::Yellow, Color::Red, Color::Yellow]);
+        // 基础 3 + card_num_level_bonus[1] (=1) + link_num (=1) = 5
+        assert_eq!(p.level_gain[0], 5, "非卡凉花应同时计入参加サポカ数(+1)与 Link(+1)");
+    }
+
+    #[test]
+    fn link_substat_from_zero_scales_with_card_mul_without_uma_bonus() {
+        let mut game = make_clean_game();
+        // 5 蓝连击，训练 0（速度）在蓝表 Lv1 下耐力(idx=1)基础值为 0，因连击获得 +1
+        // 绝好调 mot_factor = 1.2，若 ignoreBaseBonus=true，则 1 * 1.2 = 1.2 -> floor = 1
+        // 把耐力等级推到 50 级 -> link_add = 3，3 * 1.2 = 3.6 -> floor = 3（若误乘 1.2 成长率会变成 4.32 -> 4）
+        game.uaf.training_level[0][1] = 50;
+        let p = game.preview_training_with_colors([Color::Blue; 5]);
+        assert_eq!(p.train_value[0][1], 3, "0 起步连击副属性应吃 card_mul 但不吃马娘成长率");
+    }
+
+    #[test]
+    fn xiahesu_forces_lv5_link_substat_add() {
+        let mut game = make_clean_game();
+        game.base.turn = 36; // 经典年夏合宿
+        game.uaf.training_level[0][1] = 10; // 低竞技等级在夏合宿仍按 Lv5 折算 link_add = 3
+        let p = game.preview_training_with_colors([Color::Blue; 5]);
+        // 耐力在蓝速 Lv5 基础值为 0，夏合宿 link_add = 3，乘绝好调 1.2 -> floor(3.6) = 3
+        assert_eq!(p.train_value[0][1], 3, "夏合宿期间连击副属性基础值应按设施 Lv5 取 3");
     }
 }

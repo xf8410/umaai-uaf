@@ -11,8 +11,8 @@ use super::{Color, RyokaKind, RyokaState, UafGame};
 pub const RYOKA_SSR_CARD_ID: u32 = 30188;
 /// R 都留岐凉花支援卡 ID（5 位）
 pub const RYOKA_R_CARD_ID: u32 = 10104;
-/// 都留岐凉花角色 ID（非卡人头用）
-pub const RYOKA_CHARA_ID: u32 = 9046;
+/// 都留岐凉花角色 ID（非卡人头用，与 `cardDB.json` / `scenario_uaf.json` 一致）
+pub const RYOKA_CHARA_ID: u32 = 9044;
 
 impl UafGame {
     /// 初始化 UAF 人头列表（6 张支援卡 + 理事长 + 记者 + 可选非卡凉花）
@@ -123,10 +123,13 @@ impl UafGame {
 
         let guyou = self.uaf.ryoka.guyou_effective;
 
-        // 第一轮：友人 / 团卡 / 理事长 / 记者 / 非卡凉花（每训练位至多 1 人）
+        // 第一轮：友人 / 团卡 / 理事长 / 记者（每训练位至多 1 人；编成外非卡凉花不参与此互斥桶）
         let mut buckets: [Vec<i32>; 5] = Default::default();
         for (idx, p) in self.persons.iter().enumerate() {
             if p.person_type == PersonType::Reporter && self.base.turn <= 12 {
+                continue;
+            }
+            if p.person_type == PersonType::Npc && p.chara_id == RYOKA_CHARA_ID {
                 continue;
             }
             let absent_weight = match p.person_type {
@@ -154,8 +157,17 @@ impl UafGame {
             bucket.clear();
         }
 
-        // 第二轮：普通支援卡（每训练位总人数上限 5）
+        // 第二轮：普通支援卡 + 编成外非卡凉花（每训练位总人数上限 5，不与理事长/记者互斥）
         for (idx, p) in self.persons.iter().enumerate() {
+            if p.person_type == PersonType::Npc && p.chara_id == RYOKA_CHARA_ID {
+                // 非卡凉花按友人标准分布：单槽 1/6，总出场率 5/6 ≈ 83.3%
+                let weights = [100.0, 100.0, 100.0, 100.0, 100.0, 100.0];
+                let slot = sample_weighted_6(&weights, rng);
+                if slot < 5 {
+                    buckets[slot].push(idx as i32);
+                }
+                continue;
+            }
             if p.person_type != PersonType::Card {
                 continue;
             }

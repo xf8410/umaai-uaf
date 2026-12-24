@@ -76,7 +76,7 @@ impl UafTrainer {
     /// 为当前局面的所有候选动作计算最终评分（手写基线分 + 可选蒸馏残差）
     #[must_use]
     pub fn score_actions(&self, game: &UafGame, actions: &[Action]) -> Vec<f64> {
-        let mut base_scores = value::score_actions(game, actions);
+        let mut base_scores = value::score_actions_with_config(game, actions, &self.config);
         let Some(policy) = &self.distilled else {
             return base_scores;
         };
@@ -152,13 +152,8 @@ impl Trainer<UafGame> for UafTrainer {
         self.best_action_index(game, actions)
     }
 
-    fn select_choice(
-        &self,
-        _game: &UafGame,
-        _choices: &[Vec<EventChoice>],
-        _rng: &mut StdRng,
-    ) -> Result<usize> {
-        Ok(0)
+    fn select_choice(&self, game: &UafGame, choices: &[Vec<EventChoice>], _rng: &mut StdRng) -> Result<usize> {
+        Ok(value::select_best_event_choice(game, choices, &self.config))
     }
 }
 

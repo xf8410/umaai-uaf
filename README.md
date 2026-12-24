@@ -1,6 +1,6 @@
 # umaai-uaf（UAF 剧本仓）
 
-`umaai-next` 引擎仓的「U.A.F. Ready GO! ～アスリートのキラメキ～」（**UAF 篇** / scenarioId **7**）独立实现仓，提供**离线模拟**、**在线帧决策（RACE + APEX；蒸馏头已真接线但现权重退化默认关，见 docs/stubs.md）**、**测卡与扫参工具**及 **Windows 发布启动器**（不含复盘模块）。
+`umaai-next` 引擎仓的「U.A.F. Ready GO! ～アスリートのキラメキ～」（**UAF 篇** / scenarioId **7**）独立实现仓，提供**离线模拟**、**在线帧决策（RACE + APEX + 蒸馏头 + 运气分追踪；上游 2026-12-23 九提交已同步，见 docs/stubs.md）**、**测卡与扫参工具**及 **Windows 发布启动器**（不含复盘模块）。
 
 ## 1. 数据准备
 
@@ -13,7 +13,7 @@ cargo run --release --bin uaf --
 cargo run --release --bin uaf -- random
 cargo run --release --bin uaf -- manual
 cargo run --release --bin uaf -- search --seed 7 --search-n 512
-cargo run --release --bin uaf -- search   # 整局 RACE+APEX（预算取 uaf_config）
+cargo run --release --bin uaf -- search-game   # 整局 RACE+APEX（预算取 uaf_config）
 cargo run --release --bin uaf -- online --root <游戏或帧目录>
 ```
 
@@ -39,4 +39,5 @@ deslop-please --allow .deslop-please.allow
 
 - scenarioId 7，默认卡组含凉花 SSR 30188，在线帧校验 scenarioId、友人 chara 9044。
 - 数据为日服最新池快照（简中译名），版本出处见 `data/PROVENANCE.json`，未知项不冒充。
-- 蒸馏重训：GitHub Actions 手动跑 `Distill train (CI)`，产物非退化后替换 `data/distilled_apex.toml` 并把 `use_distilled` 改 true。
+- 蒸馏：上游新权重 `w_state` 非零、`use_distilled=true`；缺失/退化时生产入口直接报错不静默回退。重训走 GitHub Actions `Distill train (CI)`。
+- fork 同步：上游 `LaplaceTor/umaai-uaf` master 2927fa5（9 提交）已合并；日服口径（凉花默认组、scenarioId 校验、PROVENANCE、CI master 触发、五配卡 bench）保留。

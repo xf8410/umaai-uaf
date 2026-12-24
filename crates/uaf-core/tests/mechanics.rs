@@ -144,14 +144,16 @@ fn five_tournaments_and_turn_77_all_win_settlement() -> Result<()> {
         );
     }
 
-    // 5 届均 15 胜 -> 终局 turn 77 发放全胜奖励（+55 全属性 +180 PT）+ 1200 级（+60 PT）
+    // 5 届均 15 胜 -> 终局 turn 77 发放全胜奖励（+55 全属性 +140 PT + 爆熱のキラメキ！Lv3）+ 1200 级（+60 PT）
     let pt_before_77 = game.base.uma.skill_pt;
+    let hints_before_77 = game.base.uma.total_hints;
     game.base.turn = MAX_TURN;
     game.stage = Stage::End;
     game.set_rule_master(7777);
     game.run_stage(&RandomTrainer, &mut decision)?;
-    // URA3(80) + 记者<40(5) + 全胜(180) + 1200级(60) + 结尾基础(30) = +355 PT
-    assert_eq!(game.base.uma.skill_pt - pt_before_77, 355);
+    // URA3(80) + 记者<40(5) + 全胜(140) + 1200级(60) + 结尾基础(30) = +315 PT
+    assert_eq!(game.base.uma.skill_pt - pt_before_77, 315);
+    assert_eq!(game.base.uma.total_hints - hints_before_77, 3);
     assert_eq!(game.view().color_win_count, [25, 25, 25]);
     assert!(!game.view().have_lose);
     Ok(())
@@ -166,7 +168,7 @@ fn ryoka_outgoing_raises_all_15_training_levels() -> Result<()> {
             person_index: 0,
             person_type: PersonType::ScenarioCard,
             train_type: 5,
-            chara_id: 9046,
+            chara_id: 9044,
             friendship: 50,
             is_hint: false,
             card_id: Some(30188),

@@ -37,12 +37,12 @@
       "bytes": 4084
     },
     "uaf_config.toml": {
-      "sha256": "71a58d81d860480a296dbd560c9f38d6f0e147d83bf3e4483b68437aa21105bf",
-      "bytes": 642
+      "sha256": "b2d1a98f64c323b0c7161e1e165e1a1faed49dc21b2ae56350171817e901c034",
+      "bytes": 1439
     },
     "distilled_apex.toml": {
-      "sha256": "6ad5ab8645ef8adbf5f0dd08a495c0a67ac38ff2536926e6ca023fce9b9dca0b",
-      "bytes": 18587
+      "sha256": "731c20f6a24b5f66f0a549f9d73344eaa9c1cb61b492a529cf455eec639d52f0",
+      "bytes": 18575
     }
   }
 }

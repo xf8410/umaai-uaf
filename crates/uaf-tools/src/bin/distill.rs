@@ -29,6 +29,7 @@ const DATA_ROOT: &str = "data";
 #[derive(Serialize)]
 struct DistillCandSample {
     group: usize,
+    sample_n: usize,
     base_score: f64,
     target_ce: f64,
     candidate_n: usize,
@@ -40,6 +41,8 @@ struct DistillDecisionSample {
     seed: u64,
     turn: i32,
     best_idx: usize,
+    coarse_filtered: bool,
+    best_ess_ratio: f64,
     state: [f32; DISTILLED_STATE_DIM],
     candidates: Vec<DistillCandSample>,
 }
@@ -49,6 +52,7 @@ fn main() -> Result<()> {
     let mut search_n: usize = 2048;
     let mut seed: u64 = 20261223;
     let mut out_path = PathBuf::from("data/distill_samples.jsonl");
+    let mut no_distilled = false;
 
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -77,6 +81,9 @@ fn main() -> Result<()> {
             "--out" => {
                 out_path = PathBuf::from(args.next().ok_or_else(|| anyhow!("--out 需要输出路径"))?);
             }
+            "--no-distilled" => {
+                no_distilled = true;
+            }
             other => return Err(anyhow!("未知参数: {other}")),
         }
     }
@@ -86,6 +93,9 @@ fn main() -> Result<()> {
     let data = Arc::new(UafData::load(DATA_ROOT)?);
     let mut uaf_cfg = UafConfig::load_with_overlay_file(DATA_ROOT, ".")?;
     uaf_cfg.search.search_n = search_n;
+    if no_distilled {
+        uaf_cfg.trainer.use_distilled = false;
+    }
 
     let rollout_trainer = UafTrainer::load_from_data_dir(uaf_cfg.clone(), DATA_ROOT)?;
     if let Some(parent) = out_path.parent()
@@ -97,6 +107,7 @@ fn main() -> Result<()> {
         .with_context(|| format!("创建输出文件失败: {}", out_path.display()))?;
     let mut writer = BufWriter::new(file);
     let mut total_samples: usize = 0;
+    let mut ess_warnings: usize = 0;
 
     for g in 0..games {
         let game_seed = seed.wrapping_add(g as u64);
@@ -111,20 +122,34 @@ fn main() -> Result<()> {
                     let turn_seed = game_seed
                         .wrapping_mul(0x9E37_79B9_7F4A_7C15)
                         .wrapping_add(game.turn() as u64);
-                    let out =
-                        search_root_with_trainer(&game, &uaf_cfg, turn_seed, &rollout_trainer)?;
-                    let base_scores = value::score_actions(&game, &actions);
+                    let out = search_root_with_trainer(&game, &uaf_cfg, &rollout_trainer, turn_seed)?;
+                    if out.ess_warning {
+                        ess_warnings += 1;
+                    }
+                    let base_scores = value::score_actions_with_config(&game, &actions, &uaf_cfg);
                     let best_base = base_scores
                         .iter()
                         .copied()
                         .fold(f64::NEG_INFINITY, f64::max);
                     let state = extract_state_features(&game);
 
+                    // 峰值回合触发两阶段粗筛时，直接按 SearchOutput.fine_indices 显式保留精筛幸存者
+                    // （不再依赖 candidate_n > coarse_n 反推，避免调大 coarse_n 后误杀精筛早停候选）
+                    let filter_coarse = out.coarse_filtered;
+
                     let mut cached_colors: [Option<[Color; 5]>; 10] = [None; 10];
                     let mut cached_previews: [Option<TrainingPreview>; 10] = Default::default();
                     let mut candidates = Vec::with_capacity(actions.len());
+                    let mut remapped_best_idx = 0usize;
 
                     for (idx, &action) in actions.iter().enumerate() {
+                        let sample_n = out.candidate_n[idx];
+                        if filter_coarse && !out.fine_indices.contains(&idx) && idx != out.best_idx {
+                            continue;
+                        }
+                        if idx == out.best_idx {
+                            remapped_best_idx = candidates.len();
+                        }
                         let (colors, preview_opt) = match action {
                             Action::Train { xiangtan, .. } => {
                                 let xt_idx = xiangtan as usize;
@@ -147,6 +172,7 @@ fn main() -> Result<()> {
                         );
                         candidates.push(DistillCandSample {
                             group: action_group(action),
+                            sample_n,
                             base_score: base_scores[idx],
                             target_ce: out.candidate_ce[idx],
                             candidate_n: out.candidate_n[idx],
@@ -154,16 +180,20 @@ fn main() -> Result<()> {
                         });
                     }
 
-                    let record = DistillDecisionSample {
-                        seed: game_seed,
-                        turn: game.turn(),
-                        best_idx: out.best_idx,
-                        state,
-                        candidates,
-                    };
-                    serde_json::to_writer(&mut writer, &record)?;
-                    writer.write_all(b"\n")?;
-                    total_samples += 1;
+                    if candidates.len() >= 2 {
+                        let record = DistillDecisionSample {
+                            seed: game_seed,
+                            turn: game.turn(),
+                            best_idx: remapped_best_idx,
+                            coarse_filtered: out.coarse_filtered,
+                            best_ess_ratio: out.best_ess_ratio,
+                            state,
+                            candidates,
+                        };
+                        serde_json::to_writer(&mut writer, &record)?;
+                        writer.write_all(b"\n")?;
+                        total_samples += 1;
+                    }
 
                     // 执行搜索选出的最优动作推进局面
                     game.apply_root_action(&out.best_action, &mut decision)?;
@@ -182,7 +212,7 @@ fn main() -> Result<()> {
 
     writer.flush()?;
     println!(
-        "采集完成：games={games}, samples={total_samples}, distilled_rollout={}, out={}",
+        "采集完成：games={games}, samples={total_samples}, ess_warnings={ess_warnings}, distilled_rollout={}, out={}",
         rollout_trainer.has_distilled(),
         out_path.display()
     );

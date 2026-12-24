@@ -76,9 +76,16 @@ impl UafGame {
                 self.add_jiban(pid, 5);
             }
             2 => {
-                self.add_vital_friend(50);
+                // 第 3 段双选项均给干劲 +1：上选项「回 50 体力」vs 下选项「+45 基础速度（满破 +54 速）」
+                let vital_headroom = self.base.uma.max_vital - self.base.uma.vital;
+                let spd_headroom = self.base.uma.five_status_limit[0] - self.base.uma.five_status[0];
+                if vital_headroom < 25 && spd_headroom >= 35 {
+                    self.add_status_friend(0, 45);
+                } else {
+                    self.add_vital_friend(50);
+                }
                 self.base.uma.add_motivation(1);
-                self.add_jiban(pid, 5);
+                self.add_jiban(pid, 7);
             }
             3 => {
                 self.add_vital_friend(30);
@@ -126,7 +133,7 @@ impl UafGame {
                 self.base.uma.add_motivation(1);
                 self.add_status_friend(0, 10);
                 if let Some(pid) = self.uaf.ryoka.person_index {
-                    self.add_jiban(pid, 5);
+                    self.add_jiban(pid, 7);
                 }
                 self.base.uma.skill_pt += 40;
             }
@@ -260,6 +267,8 @@ impl UafGame {
             65 => {
                 self.base.uma.add_motivation(1);
                 self.base.uma.skill_pt += 5;
+                // S9 后固定剧本 Hint（決死の覚悟 Lv1）
+                self.base.uma.total_hints += 1;
             }
             71 => {
                 self.run_competition(4)?;
@@ -305,10 +314,14 @@ impl UafGame {
                 }
                 if all_win {
                     self.add_all_uaf_status(55);
-                    self.base.uma.skill_pt += 180;
+                    // 原始 PT 140 + 爆熱のキラメキ！Lv3（避免与旧版 +40 PT 折算重复计价）
+                    self.base.uma.skill_pt += 140;
+                    self.base.uma.total_hints += 3;
                 } else if all_totally_win {
                     self.add_all_uaf_status(30);
-                    self.base.uma.skill_pt += 130;
+                    // 原始 PT 90 + 爆熱のキラメキ！Lv1
+                    self.base.uma.skill_pt += 90;
+                    self.base.uma.total_hints += 1;
                 } else {
                     self.add_all_uaf_status(20);
                     self.base.uma.skill_pt += 70;
@@ -389,6 +402,12 @@ impl UafGame {
             self.base.uma.add_motivation(1);
         }
         if rng.random_bool(0.04) {
+            self.base.uma.add_motivation(-1);
+        }
+
+        // 异常状态：夜ふかし気味（每回合 25% 概率触发熬夜负面事件：-10 体力、-1 干劲）
+        if self.base.uma.flags.ill.contains(umaai_core::Ill::NIGHT) && rng.random_bool(0.25) {
+            self.add_vital(-10);
             self.base.uma.add_motivation(-1);
         }
     }
