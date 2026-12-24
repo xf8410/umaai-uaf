@@ -16,6 +16,7 @@ pub mod data;
 pub mod game;
 pub mod heads;
 pub mod search;
+pub mod skill_eval;
 pub mod testing;
 pub mod trainer;
 pub mod value;

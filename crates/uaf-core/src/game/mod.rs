@@ -72,8 +72,14 @@ impl UafGame {
         race_grades: &[i32],
         data: Arc<UafData>,
     ) -> Result<Self> {
+        let skill_pool_prior = data.skill_pool().build_deck_prior(
+            uma_id,
+            deck_ids,
+            &crate::config::SkillEvalConfig::default(),
+        );
         let uaf = UafState {
             is_link_uma: data.is_link_chara(uma_id),
+            skill_pool_prior,
             ..UafState::default()
         };
         let mut game = Self {
@@ -106,6 +112,12 @@ impl UafGame {
         self.uaf.to_view(self.base.turn)
     }
 
+    /// 当前是否处于可治病的异常状态（练习下手或任意生病位）
+    #[must_use]
+    pub fn is_ill(&self) -> bool {
+        self.base.uma.flags.bad_trainer || !self.base.uma.flags.ill.is_empty()
+    }
+
     /// 判断动作在当前局面下是否合法
     #[must_use]
     pub fn is_action_legal(&self, action: Action) -> bool {
@@ -118,6 +130,7 @@ impl UafGame {
             Action::Rest => true,
             Action::Outgoing => !UafState::is_xiahesu(self.base.turn),
             Action::Race => self.base.turn > 12 && self.base.turn < 72,
+            Action::Clinic => self.is_ill() && !UafState::is_xiahesu(self.base.turn),
         }
     }
 
@@ -131,7 +144,7 @@ impl UafGame {
         self.execute_train(train, xiangtan, rng)
     }
 
-    /// 休息结算（对齐 `Game.cpp:861-879`）
+    /// 休息结算（对齐 `Game.cpp:861-879`，含熬夜档 20% 触发夜ふかし気味）
     pub(crate) fn do_rest(&mut self, rng: &mut impl Rng) -> Result<()> {
         if UafState::is_xiahesu(self.base.turn) {
             self.add_vital(40);
@@ -143,9 +156,29 @@ impl UafGame {
             } else if r < 82 {
                 50
             } else {
+                if rng.random_range(0..5) == 0 {
+                    self.base.uma.flags.ill.insert(umaai_core::Ill::NIGHT);
+                }
                 30
             };
             self.add_vital(gain);
+        }
+        self.uaf.last_turn_not_train = true;
+        Ok(())
+    }
+
+    /// 保健室治病结算（+20 体力，80% 概率清除全部异常状态）
+    pub(crate) fn do_clinic(&mut self, rng: &mut impl Rng) -> Result<()> {
+        ensure!(
+            self.is_ill() && !UafState::is_xiahesu(self.base.turn),
+            "当前局面不能执行治病（is_ill={}, turn={}）",
+            self.is_ill(),
+            self.base.turn
+        );
+        self.add_vital(20);
+        if rng.random_range(0..100) < 80 {
+            self.base.uma.flags.bad_trainer = false;
+            self.base.uma.flags.ill = umaai_core::Ill::NONE;
         }
         self.uaf.last_turn_not_train = true;
         Ok(())
@@ -199,6 +232,13 @@ impl UafGame {
         match self.stage {
             Stage::Begin => {
                 self.distribute_turn(&mut streams.turn_fixed)?;
+                let events = self.generate_events(&mut streams.event);
+                for event in events {
+                    if !event.choices.is_empty() {
+                        let choice = trainer.select_choice(self, &event.choices, decision)?;
+                        self.apply_event(&event, choice, &mut streams.event)?;
+                    }
+                }
             }
             Stage::Train => {
                 // 生涯 / URA 比赛回合跳过训练决策，由 Stage::End 固定事件结算

@@ -231,7 +231,7 @@ pub const fn action_group(action: Action) -> usize {
                 6
             }
         }
-        Action::Rest => 7,
+        Action::Rest | Action::Clinic => 7,
         Action::Outgoing => 8,
         Action::Race => 9,
     }
@@ -286,12 +286,13 @@ pub fn extract_cand_features(
     best_hand_score: f64,
 ) -> [f32; DISTILLED_CAND_DIM] {
     let mut f = [0.0_f32; DISTILLED_CAND_DIM];
-    f[14] = (turns_until_xiangtan_reset(game).clamp(0, 12) as f32) / 12.0;
     f[17] = ((hand_score - best_hand_score) / 1000.0).clamp(-3.0, 3.0) as f32;
 
     let Action::Train { train, xiangtan } = action else {
         if action == Action::Outgoing && game.uaf.can_ryoka_outgoing() {
             f[15] = 1.0;
+        } else if action == Action::Clinic {
+            f[14] = -1.0;
         }
         return f;
     };
@@ -338,6 +339,8 @@ pub fn extract_cand_features(
     let tiers_crossed = (old_total + lv_gain_sum) / 50 - old_total / 50;
     f[12] = f32::from(tiers_crossed);
     f[13] = f32::from(xiangtan.cost()) / 2.0;
+    // 候选交互特征：相谈消耗 × 距下次重置剩余回合比例（区分“临近重置白嫖相谈”与“远期透支相谈”）
+    f[14] = f[13] * ((turns_until_xiangtan_reset(game).clamp(0, 12) as f32) / 12.0);
 
     let mut ryoka_priority = 0.0_f32;
     let mut hint_flag = 0.0_f32;

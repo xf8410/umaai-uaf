@@ -6,6 +6,7 @@ use anyhow::{Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 
 use super::xiangtan::Xiangtan;
+use crate::skill_eval::{DeckPoolPrior, OnlineSkillSnapshot};
 
 /// UAF 三色训练类别
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
@@ -144,6 +145,10 @@ pub struct UafState {
     pub ryoka: RyokaState,
     /// 当前育成马娘是否为 Link 角色
     pub is_link_uma: bool,
+    /// 离线动态卡组技能池先验（建局/还原时算一次，rollout 零分配拷贝）
+    pub skill_pool_prior: Option<DeckPoolPrior>,
+    /// 在线帧实测技能池快照（还原时由 `skillHints` 算一次，rollout 零分配拷贝）
+    pub online_skill_snapshot: Option<OnlineSkillSnapshot>,
 }
 
 impl Default for UafState {
@@ -164,6 +169,8 @@ impl Default for UafState {
             buff_num: [0; 3],
             ryoka: RyokaState::default(),
             is_link_uma: false,
+            skill_pool_prior: None,
+            online_skill_snapshot: None,
         }
     }
 }

@@ -7,8 +7,9 @@ use rand::SeedableRng;
 use rand::rngs::StdRng;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
+use uaf_core::config::SkillEvalConfig;
 use uaf_core::search::{SearchTrainer, apex};
-use uaf_core::{UafConfig, UafData, UafGame, UafTrainer, build_game};
+use uaf_core::{UafConfig, UafData, UafGame, UafTrainer, build_game, skill_eval};
 use umaai::Config;
 use umasim::game::{Game, Trainer};
 
@@ -17,8 +18,10 @@ use umasim::game::{Game, Trainer};
 pub struct GameRunRecord {
     /// 主种子
     pub seed: u64,
-    /// 终局评分
+    /// 终局评分（与搜索目标一致的 `skill_eval::terminal_score` 口径）
     pub score: f64,
+    /// 原始线性 PT 终局评分（`uma.calc_score()`，仅用于对照）
+    pub raw_score: f64,
     /// 15 项竞技总等级
     pub total_level: u16,
     /// 5 届运动会是否全 15 胜
@@ -30,8 +33,10 @@ pub struct GameRunRecord {
 pub struct BenchSummary {
     /// 总局数
     pub games: usize,
-    /// 算术均值
+    /// 终局评估分算术均值（与搜索口径一致）
     pub mean: f64,
+    /// 原始线性 PT 终局分算术均值（仅用于对照）
+    pub raw_mean: f64,
     /// 样本标准差
     pub stdev: f64,
     /// 中位数（P50）
@@ -44,10 +49,38 @@ pub struct BenchSummary {
     pub max: f64,
     /// APEX 确定性等价分（CE）
     pub apex_ce: f64,
+    /// APEX Kish 有效样本量（ESS）
+    pub apex_ess: f64,
+    /// APEX Kish 有效样本比例（ESS / N）
+    pub apex_ess_ratio: f64,
     /// 5 届全胜率（0.0..=1.0）
     pub all_win_rate: f64,
     /// 平均 15 项总等级
     pub avg_total_level: f64,
+}
+
+impl BenchSummary {
+    /// 返回仅用于展示的舍入副本（分数/标准差/ESS/总等级保留 1 位小数，比例保留 4 位小数），不影响内部 `f64` 精度
+    #[must_use]
+    pub fn rounded_for_display(&self) -> Self {
+        let r1 = |v: f64| (v * 10.0).round() / 10.0;
+        let r4 = |v: f64| (v * 10_000.0).round() / 10_000.0;
+        Self {
+            games: self.games,
+            mean: r1(self.mean),
+            raw_mean: r1(self.raw_mean),
+            stdev: r1(self.stdev),
+            p50: r1(self.p50),
+            p90: r1(self.p90),
+            p95: r1(self.p95),
+            max: r1(self.max),
+            apex_ce: r1(self.apex_ce),
+            apex_ess: r1(self.apex_ess),
+            apex_ess_ratio: r4(self.apex_ess_ratio),
+            all_win_rate: r4(self.all_win_rate),
+            avg_total_level: r1(self.avg_total_level),
+        }
+    }
 }
 
 /// 同种子 CRN 配对对比结果（B 相对 A 的提升）
@@ -67,10 +100,11 @@ pub struct PairedDiff {
     pub win_rate: f64,
 }
 
-/// 跑完单局 78 回合 UAF 并返回终局记录
+/// 跑完单局 78 回合 UAF 并返回终局记录（统一使用 `skill_eval::terminal_score` 作为主评估分，同时保留 `raw_score` 对照）
 pub fn run_one_game<T: Trainer<UafGame>>(
     cfg: &Config,
     data: Arc<UafData>,
+    skill_eval_cfg: &SkillEvalConfig,
     trainer: &T,
     seed: u64,
 ) -> Result<GameRunRecord> {
@@ -83,18 +117,20 @@ pub fn run_one_game<T: Trainer<UafGame>>(
             break;
         }
     }
-    let score = f64::from(game.uma().calc_score()?);
+    let raw_score = f64::from(game.uma().calc_score()?);
+    let score = skill_eval::terminal_score(&game, skill_eval_cfg)?;
     let view = game.view();
     let all_win = !view.have_lose && view.color_win_count == [25, 25, 25];
     Ok(GameRunRecord {
         seed,
         score,
+        raw_score,
         total_level: game.uaf.total_level(),
         all_win,
     })
 }
 
-/// 并行运行 `games` 局并汇总统计（`uaf_cfg.search.search_n == 0` 跑启发式，否则跑 `RACE + APEX`）
+/// 并行运行 `games` 局并汇总统计（纯手写 Rollout / 启发式基线）
 pub fn run_batch(
     cfg: &Config,
     data: Arc<UafData>,
@@ -102,28 +138,43 @@ pub fn run_batch(
     games: usize,
     base_seed: u64,
 ) -> Result<(BenchSummary, Vec<GameRunRecord>)> {
+    run_batch_with_distilled(cfg, data, uaf_cfg, None, games, base_seed)
+}
+
+/// 并行运行 `games` 局并汇总统计（可选挂载蒸馏残差头；`search_n == 0` 跑启发式，否则跑 `RACE + APEX`）
+pub fn run_batch_with_distilled(
+    cfg: &Config,
+    data: Arc<UafData>,
+    uaf_cfg: &UafConfig,
+    distilled: Option<Arc<uaf_core::heads::distilled_head::DistilledPolicy>>,
+    games: usize,
+    base_seed: u64,
+) -> Result<(BenchSummary, Vec<GameRunRecord>)> {
     ensure!(games > 0, "局数必须 > 0");
+    let skill_eval_cfg = &uaf_cfg.skill_eval;
     let records: Result<Vec<GameRunRecord>> = if uaf_cfg.search.search_n == 0 {
-        let trainer = UafTrainer::load_from_data_dir(uaf_cfg.clone(), "data")?;
+        let trainer = UafTrainer::with_distilled(uaf_cfg.clone(), distilled);
         (0..games)
             .into_par_iter()
             .map(|i| {
                 run_one_game(
                     cfg,
                     data.clone(),
+                    skill_eval_cfg,
                     &trainer,
                     base_seed.wrapping_add(i as u64),
                 )
             })
             .collect()
     } else {
-        let trainer = SearchTrainer::load_from_data_dir(uaf_cfg.clone(), "data")?;
+        let trainer = SearchTrainer::with_distilled(uaf_cfg.clone(), distilled);
         (0..games)
             .into_par_iter()
             .map(|i| {
                 run_one_game(
                     cfg,
                     data.clone(),
+                    skill_eval_cfg,
                     &trainer,
                     base_seed.wrapping_add(i as u64),
                 )
@@ -143,18 +194,22 @@ pub fn summarize(records: &[GameRunRecord], uaf_cfg: &UafConfig) -> BenchSummary
         return BenchSummary {
             games: 0,
             mean: 0.0,
+            raw_mean: 0.0,
             stdev: 0.0,
             p50: 0.0,
             p90: 0.0,
             p95: 0.0,
             max: 0.0,
             apex_ce: 0.0,
+            apex_ess: 0.0,
+            apex_ess_ratio: 0.0,
             all_win_rate: 0.0,
             avg_total_level: 0.0,
         };
     }
     let scores: Vec<f64> = records.iter().map(|r| r.score).collect();
     let mean = scores.iter().sum::<f64>() / n as f64;
+    let raw_mean = records.iter().map(|r| r.raw_score).sum::<f64>() / n as f64;
     let var = if n > 1 {
         scores.iter().map(|&s| (s - mean) * (s - mean)).sum::<f64>() / (n - 1) as f64
     } else {
@@ -173,16 +228,21 @@ pub fn summarize(records: &[GameRunRecord], uaf_cfg: &UafConfig) -> BenchSummary
         .sum::<f64>()
         / n as f64;
     let apex_ce = apex::certainty_equivalent(&scores, &uaf_cfg.search.apex);
+    let apex_ess = apex::kish_ess(&scores, &uaf_cfg.search.apex);
+    let apex_ess_ratio = apex::ess_ratio(&scores, &uaf_cfg.search.apex);
 
     BenchSummary {
         games: n,
         mean,
+        raw_mean,
         stdev: var.sqrt(),
         p50: quantile(0.50),
         p90: quantile(0.90),
         p95: quantile(0.95),
         max: *sorted.last().unwrap_or(&0.0),
         apex_ce,
+        apex_ess,
+        apex_ess_ratio,
         all_win_rate,
         avg_total_level,
     }

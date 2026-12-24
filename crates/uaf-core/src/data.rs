@@ -8,6 +8,8 @@ use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 use umasim::game::TrainingBasicTable;
 
+use crate::skill_eval::{CARD_SKILL_POOL_FILE, CardSkillPool};
+
 /// 剧本数据文件名
 pub const UAF_DATA_FILE: &str = "scenario_uaf.json";
 
@@ -54,15 +56,25 @@ pub struct UafData {
     /// 仅供 `TrainingValueSource` 契约返回的 2D 视图缓存（取蓝表 `color = 0`）
     #[serde(skip)]
     default_training_table: TrainingBasicTable,
+    /// 可选静态技能池资产（`cardSkillPool.json`；缺失时回退为空池并启用配置先验）
+    #[serde(skip)]
+    skill_pool: CardSkillPool,
 }
 
 impl UafData {
-    /// 从宿主注入的数据根载入 `scenario_uaf.json`
+    /// 从宿主注入的数据根载入 `scenario_uaf.json`（同目录若存在 `cardSkillPool.json` 则一并载入）
     pub fn load(root: impl AsRef<Path>) -> Result<Self> {
-        let path = root.as_ref().join(UAF_DATA_FILE);
+        let root = root.as_ref();
+        let path = root.join(UAF_DATA_FILE);
         let text = std::fs::read_to_string(&path)
             .with_context(|| format!("读取剧本数据失败: {}", path.display()))?;
-        Self::parse(&text).with_context(|| format!("剧本数据来源: {}", path.display()))
+        let mut data =
+            Self::parse(&text).with_context(|| format!("剧本数据来源: {}", path.display()))?;
+        let pool_path = root.join(CARD_SKILL_POOL_FILE);
+        if pool_path.is_file() {
+            data.skill_pool = CardSkillPool::load(&pool_path)?;
+        }
+        Ok(data)
     }
 
     /// 解析、初始化缓存并校验
@@ -73,7 +85,14 @@ impl UafData {
             .iter()
             .map(|levels| levels.to_vec())
             .collect();
+        data.skill_pool = CardSkillPool::empty();
         Ok(data)
+    }
+
+    /// 静态技能池资产只读访问
+    #[must_use]
+    pub fn skill_pool(&self) -> &CardSkillPool {
+        &self.skill_pool
     }
 
     /// 供引擎 `TrainingValueSource` 契约使用的 2D 训练表（UAF 内部计算请直接读 `training_basic_value[color]`）

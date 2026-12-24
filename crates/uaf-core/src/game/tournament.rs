@@ -48,10 +48,12 @@ impl UafGame {
         let n = comp_idx as i32;
 
         if win_count < 12 {
-            let stat = if n == 0 { 3 } else { 5 * n } + link_bonus;
+            // 未达综合优胜：不触发育成马 Link 属性加成
+            let stat = if n == 0 { 3 } else { 5 * n };
             self.add_all_uaf_status(stat);
             self.base.uma.skill_pt += 30 + 10 * n;
         } else {
+            // 12 胜及以上综合优胜：理事长羁绊 +5、Link 属性 +3、体力 +15、干劲 +1
             if let Some(yayoi_idx) = self
                 .persons
                 .iter()
@@ -62,13 +64,80 @@ impl UafGame {
             let stat = (5 + 5 * n) + link_bonus;
             self.add_all_uaf_status(stat);
             self.base.uma.skill_pt += 40 + 10 * n;
-        }
-
-        if win_count == 15 {
             self.base.uma.add_motivation(1);
             self.add_vital(15);
+
+            // 第 4 届（バーニングソウル Lv1）与第 5 届（全身全霊 Lv1）综合优胜固定剧本 Hint
+            if comp_idx == 3 || comp_idx == 4 {
+                self.base.uma.total_hints += 1;
+            }
         }
 
         Ok(win_count)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use crate::game::{Stage, UafGame, UafState};
+    use crate::{UafData, testing};
+
+    fn make_comp_game(level: u8, is_link_uma: bool) -> UafGame {
+        let data = Arc::new(UafData::load(testing::data_dir()).expect("加载 UafData 失败"));
+        let mut game = UafGame {
+            base: Default::default(),
+            persons: Vec::new(),
+            stage: Stage::End,
+            uaf: UafState {
+                training_level: [[level; 5]; 3],
+                is_link_uma,
+                ..UafState::default()
+            },
+            strategy: None,
+            data,
+        };
+        game.base.uma.max_vital = 100;
+        game.base.uma.vital = 50;
+        game.base.uma.motivation = 3;
+        game.base.uma.five_status = [100; 5];
+        game.base.uma.five_status_limit = game.data.basic_five_status_limit;
+        game
+    }
+
+    #[test]
+    fn twelve_wins_grants_vital_motivation_link_and_hint() {
+        let mut game = make_comp_game(40, true);
+        // 第 4 届（comp_idx=3，胜线 40）：设 12 胜 3 负
+        game.uaf.training_level[2][2] = 10;
+        game.uaf.training_level[2][3] = 10;
+        game.uaf.training_level[2][4] = 10;
+        let wins = game.run_competition(3).expect("结算第 4 届运动会");
+        assert_eq!(wins, 12);
+        assert_eq!(game.base.uma.vital, 65, "12 胜综合优胜应回复 15 体力");
+        assert_eq!(game.base.uma.motivation, 4, "12 胜综合优胜应提升 1 档干劲");
+        assert_eq!(
+            game.base.uma.five_status[0], 123,
+            "12 胜 Link 育成马应获 20+3 属性"
+        );
+        assert_eq!(
+            game.base.uma.total_hints, 1,
+            "第 4 届综合优胜应计入 1 级固定剧本 Hint"
+        );
+    }
+
+    #[test]
+    fn under_twelve_wins_does_not_grant_link_bonus_or_vital() {
+        let mut game = make_comp_game(10, true);
+        // 第 2 届（comp_idx=1，胜线 20）：0 胜
+        let wins = game.run_competition(1).expect("结算第 2 届运动会");
+        assert_eq!(wins, 0);
+        assert_eq!(game.base.uma.vital, 50);
+        assert_eq!(game.base.uma.motivation, 3);
+        assert_eq!(
+            game.base.uma.five_status[0], 105,
+            "败场不应发放 Link +3 属性"
+        );
     }
 }

@@ -82,7 +82,7 @@ impl Game for UafGame {
                 }
             }
         }
-        for act in [Action::Rest, Action::Outgoing, Action::Race] {
+        for act in [Action::Rest, Action::Outgoing, Action::Race, Action::Clinic] {
             if self.is_action_legal(act) {
                 actions.push(act);
             }
@@ -91,7 +91,10 @@ impl Game for UafGame {
     }
 
     fn generate_events(&self, _rng: &mut impl Rng) -> Vec<EventData> {
-        Vec::new()
+        let Ok(data) = umaai_core::Data::get() else {
+            return Vec::new();
+        };
+        self.list_turn_events(&data.events.story_events)
     }
 
     fn apply_event(&mut self, event: &EventData, choice: usize, rng: &mut impl Rng) -> Result<()> {

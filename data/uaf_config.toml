@@ -1,9 +1,7 @@
 # UAF 剧本配置默认层（未知键严格报错；工作目录存在同名文件时按字段覆盖合并）
 
 [trainer]
-sample_order = [0, 1, 2, 3, 4]
-# 现权重 w_state 全零退化，默认关；CI distill 训练出非退化权重并验收后改 true
-use_distilled = false
+use_distilled = true
 
 [search]
 scheme = "race"
@@ -12,10 +10,42 @@ search_n = 8192
 coarse_threshold = 20
 coarse_n = 48
 coarse_keep = 14
+# 中选动作独立无偏重评样本数（0 = 关闭；>0 时用独立种子对中选动作重跑以消除 selection bias）
+unbiased_eval_n = 0
 
 [search.apex]
 enabled = true
-# STUB：Phase 4 按 UAF 终局评分分布重新标定
+# 按 UAF 蒸馏+搜索实测终局分分布（约 40,000–43,000）标定
 temperature = 2500.0
-# 未显式指定时按默认参考分推导
-ref_score = 45000.0
+ref_score = 40000.0
+# Kish 有效样本比例（ESS / N）低于该阈值时触发退化告警
+min_ess_ratio = 0.15
+
+[skill_eval]
+enabled = true
+# 当 data/cardSkillPool.json 缺失时的静态先验回退（6 卡 + 固有 + 剧本固定 + 继承）
+pool_skill_count = 75.0
+pool_base_cost = 12500.0
+# 动态技能池建模参数（配合 cardSkillPool.json 与在线 skillHints）
+inherit_skill_count = 15.0
+post_inherit_fixed_tail = 5.0
+fallback_card_dedup_ratio = 0.72
+fallback_base_cost = 180.0
+knee_ratio = 0.78
+k_hi = 2.15
+k_lo = 1.45
+tail_slope = 0.35
+pt_favor_rate = 1.0
+
+[value]
+status_scale = 1.0
+pt_scale = 1.2
+level_scale = 1.0
+competition_urgency_scale = 1.0
+buff_tier_scale = 1.0
+social_scale = 1.0
+hint_scale = 1.0
+vital_cost_scale = 1.2
+fail_penalty_scale = 1.0
+xiangtan_cost_scale = 1.0
+ryoka_outgoing_scale = 1.0
