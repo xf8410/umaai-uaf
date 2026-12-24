@@ -156,13 +156,29 @@ pub fn run_batch_with_distilled(
         let trainer = UafTrainer::with_distilled(uaf_cfg.clone(), distilled);
         (0..games)
             .into_par_iter()
-            .map(|i| run_one_game(cfg, data.clone(), skill_eval_cfg, &trainer, base_seed.wrapping_add(i as u64)))
+            .map(|i| {
+                run_one_game(
+                    cfg,
+                    data.clone(),
+                    skill_eval_cfg,
+                    &trainer,
+                    base_seed.wrapping_add(i as u64),
+                )
+            })
             .collect()
     } else {
         let trainer = SearchTrainer::with_distilled(uaf_cfg.clone(), distilled);
         (0..games)
             .into_par_iter()
-            .map(|i| run_one_game(cfg, data.clone(), skill_eval_cfg, &trainer, base_seed.wrapping_add(i as u64)))
+            .map(|i| {
+                run_one_game(
+                    cfg,
+                    data.clone(),
+                    skill_eval_cfg,
+                    &trainer,
+                    base_seed.wrapping_add(i as u64),
+                )
+            })
             .collect()
     };
     let records = records?;

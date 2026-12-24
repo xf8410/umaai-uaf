@@ -72,9 +72,11 @@ impl UafGame {
         race_grades: &[i32],
         data: Arc<UafData>,
     ) -> Result<Self> {
-        let skill_pool_prior = data
-            .skill_pool()
-            .build_deck_prior(uma_id, deck_ids, &crate::config::SkillEvalConfig::default());
+        let skill_pool_prior = data.skill_pool().build_deck_prior(
+            uma_id,
+            deck_ids,
+            &crate::config::SkillEvalConfig::default(),
+        );
         let uaf = UafState {
             is_link_uma: data.is_link_chara(uma_id),
             skill_pool_prior,

@@ -22,8 +22,8 @@ use rand::SeedableRng;
 use rand::rngs::StdRng;
 use umasim::game::Game;
 use umasim::search::{
-    FlatSearch, FlatSearchGame, OrderedRollouts, RolloutOutcome, SearchConfig, SearchProbe, SearchScheme,
-    race_paired_diff,
+    FlatSearch, FlatSearchGame, OrderedRollouts, RolloutOutcome, SearchConfig, SearchProbe,
+    SearchScheme, race_paired_diff,
 };
 
 use crate::UafConfig;
@@ -136,7 +136,11 @@ fn utility_to_score(u: f64, apex_cfg: &ApexConfig) -> f64 {
 }
 
 /// 构造引擎 `SearchConfig`（关闭排名加权 `radical_factor_max = 0`，避免与 APEX 效用叠加）
-fn make_engine_search_config(scheme: SearchScheme, search_n: usize, record_ordered: bool) -> SearchConfig {
+fn make_engine_search_config(
+    scheme: SearchScheme,
+    search_n: usize,
+    record_ordered: bool,
+) -> SearchConfig {
     SearchConfig {
         scheme,
         search_n,
@@ -233,13 +237,18 @@ pub fn search_root_with_trainer(
             .with_rollout_trainer(trainer.clone())
             .with_parallel(true)
             .with_probe(Arc::clone(&probe));
-        let coarse_out = coarse_searcher.search_with_terminal(&root, &actions, &mut search_rng, |g, a, rseed| {
-            let s = rollout_once(g, *a, rseed, trainer)?;
-            Ok(RolloutOutcome {
-                score: apex::utility(s, apex_cfg),
-                terminal: UafTerminal { terminal_score: s },
-            })
-        })?;
+        let coarse_out = coarse_searcher.search_with_terminal(
+            &root,
+            &actions,
+            &mut search_rng,
+            |g, a, rseed| {
+                let s = rollout_once(g, *a, rseed, trainer)?;
+                Ok(RolloutOutcome {
+                    score: apex::utility(s, apex_cfg),
+                    terminal: UafTerminal { terminal_score: s },
+                })
+            },
+        )?;
 
         let mut ranked: Vec<(usize, f64)> = Vec::with_capacity(num_actions);
         for idx in 0..num_actions {
@@ -289,17 +298,25 @@ pub fn search_root_with_trainer(
         .with_rollout_trainer(trainer.clone())
         .with_parallel(true)
         .with_probe(Arc::clone(&probe));
-    let fine_out = fine_searcher.search_with_terminal(&root, &fine_actions, &mut search_rng, |g, a, rseed| {
-        let s = rollout_once(g, *a, rseed, trainer)?;
-        Ok(RolloutOutcome {
-            score: apex::utility(s, apex_cfg),
-            terminal: UafTerminal { terminal_score: s },
-        })
-    })?;
+    let fine_out = fine_searcher.search_with_terminal(
+        &root,
+        &fine_actions,
+        &mut search_rng,
+        |g, a, rseed| {
+            let s = rollout_once(g, *a, rseed, trainer)?;
+            Ok(RolloutOutcome {
+                score: apex::utility(s, apex_cfg),
+                terminal: UafTerminal { terminal_score: s },
+            })
+        },
+    )?;
 
     // 将精筛结果映回全候选空间（按原始分口径还原 OrderedRollouts 与 CRN 配对标准误）
     let mut full_ordered_raw: Vec<Vec<Option<f64>>> = vec![Vec::new(); num_actions];
-    let fine_root_seed = fine_out.ordered_rollouts.as_ref().map_or(seed, |o| o.root_seed);
+    let fine_root_seed = fine_out
+        .ordered_rollouts
+        .as_ref()
+        .map_or(seed, |o| o.root_seed);
 
     for (local_i, &orig_idx) in fine_indices.iter().enumerate() {
         let n = fine_out.action_results[local_i].count() as usize;
@@ -311,7 +328,10 @@ pub fn search_root_with_trainer(
             .map(|slots| {
                 slots
                     .iter()
-                    .map(|opt| opt.map(|u| utility_to_score(u, apex_cfg)).filter(|s| s.is_finite()))
+                    .map(|opt| {
+                        opt.map(|u| utility_to_score(u, apex_cfg))
+                            .filter(|s| s.is_finite())
+                    })
                     .collect()
             })
             .unwrap_or_default();
@@ -346,14 +366,16 @@ pub fn search_root_with_trainer(
     let best_scores = &raw_scores_by_action[best_idx];
     let best_stdev = if best_scores.len() > 1 {
         let m = candidate_means[best_idx];
-        let var = best_scores.iter().map(|&x| (x - m) * (x - m)).sum::<f64>() / (best_scores.len() - 1) as f64;
+        let var = best_scores.iter().map(|&x| (x - m) * (x - m)).sum::<f64>()
+            / (best_scores.len() - 1) as f64;
         var.sqrt()
     } else {
         0.0
     };
     let best_ess = apex::kish_ess(best_scores, apex_cfg);
     let best_ess_ratio = apex::ess_ratio(best_scores, apex_cfg);
-    let ess_warning = apex_cfg.enabled && !best_scores.is_empty() && best_ess_ratio < apex_cfg.min_ess_ratio;
+    let ess_warning =
+        apex_cfg.enabled && !best_scores.is_empty() && best_ess_ratio < apex_cfg.min_ess_ratio;
 
     // 汇总引擎探针健康度
     let health = probe.lock().map_or_else(
@@ -372,19 +394,30 @@ pub fn search_root_with_trainer(
 
     // 可选：独立单动作无偏重评（消除多候选 winner's curse / selection bias，口径与 candidate_ce 对齐）
     let (chosen_unbiased_score, chosen_unbiased_mean) = if config.search.unbiased_eval_n > 0 {
-        let eval_cfg = make_engine_search_config(SearchScheme::Ucb, config.search.unbiased_eval_n, true);
+        let eval_cfg =
+            make_engine_search_config(SearchScheme::Ucb, config.search.unbiased_eval_n, true);
         let eval_searcher = FlatSearch::<UafGame>::new(eval_cfg)
             .with_rollout_trainer(trainer.clone())
             .with_parallel(true);
         let mut eval_rng = StdRng::seed_from_u64(seed ^ 0x9E37_79B9_7F4A_7C15);
-        let eval_out = eval_searcher.search_with(&root, &[actions[best_idx]], &mut eval_rng, |g, a, rseed| {
-            rollout_once(g, *a, rseed, trainer)
-        })?;
+        let eval_out = eval_searcher.search_with(
+            &root,
+            &[actions[best_idx]],
+            &mut eval_rng,
+            |g, a, rseed| rollout_once(g, *a, rseed, trainer),
+        )?;
         let eval_raw: Vec<f64> = eval_out
             .ordered_rollouts
             .as_ref()
             .and_then(|o| o.per_candidate.first())
-            .map(|slots| slots.iter().copied().flatten().filter(|s| s.is_finite()).collect())
+            .map(|slots| {
+                slots
+                    .iter()
+                    .copied()
+                    .flatten()
+                    .filter(|s| s.is_finite())
+                    .collect()
+            })
             .unwrap_or_default();
         if eval_raw.is_empty() {
             (None, None)
@@ -458,8 +491,8 @@ mod tests {
 
     use super::*;
     use crate::heads::distilled_head::{
-        DISTILLED_CAND_DIM, DISTILLED_GROUPS, DISTILLED_HIDDEN_DIM, DISTILLED_STATE_DIM, DISTILLED_VERSION,
-        DistilledPolicy,
+        DISTILLED_CAND_DIM, DISTILLED_GROUPS, DISTILLED_HIDDEN_DIM, DISTILLED_STATE_DIM,
+        DISTILLED_VERSION, DistilledPolicy,
     };
     use crate::testing;
     use crate::{UafData, build_game};
@@ -475,7 +508,10 @@ mod tests {
             row[0] = (g as f32 + 1.0) * 10.0;
             group_rows.push(format!(
                 "[{}]",
-                row.iter().map(|v| format!("{v}")).collect::<Vec<_>>().join(", ")
+                row.iter()
+                    .map(|v| format!("{v}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
             ));
         }
         let group_bias = group_rows.join(",\n");
@@ -545,12 +581,16 @@ mod tests {
         let mut uaf_cfg = UafConfig::default();
         uaf_cfg.search.search_n = 0;
         let base_trainer = UafTrainer::new(uaf_cfg.clone());
-        let dist_trainer = UafTrainer::with_distilled(uaf_cfg.clone(), Some(dummy_nonzero_distilled()));
+        let dist_trainer =
+            UafTrainer::with_distilled(uaf_cfg.clone(), Some(dummy_nonzero_distilled()));
         assert!(dist_trainer.has_distilled());
 
         let base_out = search_root_with_trainer(&game, &uaf_cfg, &base_trainer, 7)?;
         let dist_out = search_root_with_trainer(&game, &uaf_cfg, &dist_trainer, 7)?;
-        assert_ne!(base_out.candidate_ce, dist_out.candidate_ce, "蒸馏残差头应对搜索输出生效");
+        assert_ne!(
+            base_out.candidate_ce, dist_out.candidate_ce,
+            "蒸馏残差头应对搜索输出生效"
+        );
         Ok(())
     }
 }

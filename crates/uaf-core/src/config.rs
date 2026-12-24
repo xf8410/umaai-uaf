@@ -336,8 +336,8 @@ impl UafConfig {
     /// 载入：默认层文件 + 显式指定的覆盖层文件
     pub fn load(base: impl AsRef<Path>, overlay: Option<&Path>) -> Result<Self> {
         let base = base.as_ref();
-        let base_text =
-            std::fs::read_to_string(base).with_context(|| format!("读取剧本配置失败: {}", base.display()))?;
+        let base_text = std::fs::read_to_string(base)
+            .with_context(|| format!("读取剧本配置失败: {}", base.display()))?;
         let overlay_text = match overlay {
             Some(path) => Some(
                 std::fs::read_to_string(path)
@@ -350,7 +350,10 @@ impl UafConfig {
     }
 
     /// 载入：默认层 + 约定覆盖层（`<dir>/uaf_config.toml`，存在才合并）
-    pub fn load_with_overlay_file(base_dir: impl AsRef<Path>, dir: impl AsRef<Path>) -> Result<Self> {
+    pub fn load_with_overlay_file(
+        base_dir: impl AsRef<Path>,
+        dir: impl AsRef<Path>,
+    ) -> Result<Self> {
         let overlay = dir.as_ref().join(UAF_CONFIG_FILE);
         let overlay = overlay.exists().then_some(overlay);
         Self::load(base_dir.as_ref().join(UAF_CONFIG_FILE), overlay.as_deref())
@@ -391,7 +394,10 @@ impl UafConfig {
             "skill_eval.k_hi/k_lo 必须非负"
         );
         ensure!(
-            se.tail_slope.is_finite() && se.tail_slope >= 0.0 && se.pt_favor_rate.is_finite() && se.pt_favor_rate > 0.0,
+            se.tail_slope.is_finite()
+                && se.tail_slope >= 0.0
+                && se.pt_favor_rate.is_finite()
+                && se.pt_favor_rate > 0.0,
             "skill_eval.tail_slope 必须非负且 pt_favor_rate > 0"
         );
         let w = &self.value;
@@ -408,7 +414,10 @@ impl UafConfig {
             ("xiangtan_cost_scale", w.xiangtan_cost_scale),
             ("ryoka_outgoing_scale", w.ryoka_outgoing_scale),
         ] {
-            ensure!(val.is_finite() && val >= 0.0, "value.{name} 必须为有限非负数");
+            ensure!(
+                val.is_finite() && val >= 0.0,
+                "value.{name} 必须为有限非负数"
+            );
         }
         Ok(())
     }
@@ -454,7 +463,9 @@ impl Default for ValueWeightsConfig {
 impl Default for UafConfig {
     fn default() -> Self {
         Self {
-            trainer: TrainerConfig { use_distilled: true },
+            trainer: TrainerConfig {
+                use_distilled: true,
+            },
             search: SearchScopeConfig {
                 scheme: SearchSchemeKind::Race,
                 search_n: 8192,
@@ -502,7 +513,8 @@ mod tests {
 
     #[test]
     fn unknown_key_rejected() {
-        let base = std::fs::read_to_string(testing::data_dir().join(UAF_CONFIG_FILE)).expect("读取配置");
+        let base =
+            std::fs::read_to_string(testing::data_dir().join(UAF_CONFIG_FILE)).expect("读取配置");
         assert!(UafConfig::parse(&base, Some("[search]\nunknown = 1\n")).is_err());
     }
 }

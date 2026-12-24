@@ -272,7 +272,11 @@ pub fn evaluate_training_action_with_config(
 
     // 5. 失败惩罚（小失败 + 失败率 >= 20% 时的大失败风险）
     let small_fail_pen = 180.0 + if uma.motivation > 1 { 65.0 } else { 0.0 };
-    let big_fail_p = if preview.fail_rate[train] >= 20 { fail_p } else { 0.0 };
+    let big_fail_p = if preview.fail_rate[train] >= 20 {
+        fail_p
+    } else {
+        0.0
+    };
     let fail_pen = fail_p * (small_fail_pen + big_fail_p * 320.0) * weights.fail_penalty_scale;
 
     // 6. 相谈机会成本（越临近重置越便宜）
@@ -319,7 +323,11 @@ pub fn evaluate_non_train_action_with_config(
     let uma = game.uma();
     let pt_w = skill_eval::marginal_pt_weight_for_game(game, skill_cfg) * weights.pt_scale;
     // 非训练动作自带下回合训练等级 +3 的蓄力红利
-    let charge_bonus = if turn < 71 { 38.0 * weights.level_scale } else { 0.0 };
+    let charge_bonus = if turn < 71 {
+        38.0 * weights.level_scale
+    } else {
+        0.0
+    };
     let mot_value = |gain: i32| -> f64 {
         let eff = (uma.motivation + gain).min(5) - uma.motivation;
         if eff <= 0 {
@@ -384,7 +392,9 @@ pub fn evaluate_non_train_action_with_config(
             let vital_cost = 15.0
                 * marginal_vital_value(turn, (uma.vital - 8).max(0), uma.max_vital)
                 * weights.vital_cost_scale;
-            stat * 5.0 * 1.9 * weights.status_scale + pt * pt_w + mot_value(1) * 0.1 - vital_cost + charge_bonus - 45.0
+            stat * 5.0 * 1.9 * weights.status_scale + pt * pt_w + mot_value(1) * 0.1 - vital_cost
+                + charge_bonus
+                - 45.0
         }
         Action::Clinic => {
             if !game.is_ill() {
@@ -407,7 +417,11 @@ pub fn score_actions(game: &UafGame, actions: &[Action]) -> Vec<f64> {
 
 /// 批量为当前合法动作列表打分（使用 `UafConfig` 中的动态权重与技能池凹函数配置）
 #[must_use]
-pub fn score_actions_with_config(game: &UafGame, actions: &[Action], config: &UafConfig) -> Vec<f64> {
+pub fn score_actions_with_config(
+    game: &UafGame,
+    actions: &[Action],
+    config: &UafConfig,
+) -> Vec<f64> {
     let mut cached_colors: [Option<[Color; 5]>; 10] = [None; 10];
     let mut cached_previews: [Option<TrainingPreview>; 10] = Default::default();
     let mut scores = Vec::with_capacity(actions.len());
@@ -430,7 +444,12 @@ pub fn score_actions_with_config(game: &UafGame, actions: &[Action], config: &Ua
                     &config.skill_eval,
                 )
             }
-            other => evaluate_non_train_action_with_config(game, other, &config.value, &config.skill_eval),
+            other => evaluate_non_train_action_with_config(
+                game,
+                other,
+                &config.value,
+                &config.skill_eval,
+            ),
         };
         scores.push(s);
     }
@@ -439,7 +458,11 @@ pub fn score_actions_with_config(game: &UafGame, actions: &[Action], config: &Ua
 
 /// 评估单个事件选项（可能含多概率分支）的期望启发式价值
 #[must_use]
-pub fn evaluate_event_choice_group(game: &UafGame, outcomes: &[EventChoice], config: &UafConfig) -> f64 {
+pub fn evaluate_event_choice_group(
+    game: &UafGame,
+    outcomes: &[EventChoice],
+    config: &UafConfig,
+) -> f64 {
     if outcomes.is_empty() {
         return f64::NEG_INFINITY;
     }
@@ -468,7 +491,9 @@ pub fn evaluate_event_choice_group(game: &UafGame, outcomes: &[EventChoice], con
                 let cur = uma.five_status[i];
                 let limit = uma.five_status_limit[i];
                 let eff = (cur + delta).clamp(0, limit) - cur;
-                score += f64::from(eff) * marginal_status_weight(turn, cur, limit) * weights.status_scale;
+                score += f64::from(eff)
+                    * marginal_status_weight(turn, cur, limit)
+                    * weights.status_scale;
             }
         }
 
@@ -525,12 +550,15 @@ pub fn evaluate_event_choice_group(game: &UafGame, outcomes: &[EventChoice], con
             if flags.good_trainer && !uma.flags.good_trainer {
                 score += 80.0 + remaining * 1.5;
             }
-            if (flags.bad_trainer && !uma.flags.bad_trainer) || (!flags.ill.is_empty() && uma.flags.ill.is_empty()) {
+            if (flags.bad_trainer && !uma.flags.bad_trainer)
+                || (!flags.ill.is_empty() && uma.flags.ill.is_empty())
+            {
                 score -= 180.0 + remaining * 3.5;
             }
         }
         if let Some(flags) = &c.remove_flags
-            && ((flags.bad_trainer && uma.flags.bad_trainer) || (!flags.ill.is_empty() && !uma.flags.ill.is_empty()))
+            && ((flags.bad_trainer && uma.flags.bad_trainer)
+                || (!flags.ill.is_empty() && !uma.flags.ill.is_empty()))
         {
             score += 180.0 + remaining * 3.5;
         }
@@ -542,7 +570,11 @@ pub fn evaluate_event_choice_group(game: &UafGame, outcomes: &[EventChoice], con
 
 /// 根据期望启发式价值选择最优事件选项索引
 #[must_use]
-pub fn select_best_event_choice(game: &UafGame, choices: &[Vec<EventChoice>], config: &UafConfig) -> usize {
+pub fn select_best_event_choice(
+    game: &UafGame,
+    choices: &[Vec<EventChoice>],
+    config: &UafConfig,
+) -> usize {
     if choices.len() <= 1 {
         return 0;
     }
@@ -619,11 +651,21 @@ mod tests {
         let mut game = make_test_game(20, 70);
         let cfg = UafConfig::default();
         assert_eq!(
-            evaluate_non_train_action_with_config(&game, Action::Clinic, &cfg.value, &cfg.skill_eval),
+            evaluate_non_train_action_with_config(
+                &game,
+                Action::Clinic,
+                &cfg.value,
+                &cfg.skill_eval
+            ),
             f64::NEG_INFINITY
         );
         game.base.uma.flags.bad_trainer = true;
-        let score = evaluate_non_train_action_with_config(&game, Action::Clinic, &cfg.value, &cfg.skill_eval);
+        let score = evaluate_non_train_action_with_config(
+            &game,
+            Action::Clinic,
+            &cfg.value,
+            &cfg.skill_eval,
+        );
         assert!(score > 300.0, "生病时治病估值应显著为正: {score}");
     }
 }

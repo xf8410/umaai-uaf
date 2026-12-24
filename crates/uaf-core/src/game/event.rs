@@ -78,7 +78,8 @@ impl UafGame {
             2 => {
                 // 第 3 段双选项均给干劲 +1：上选项「回 50 体力」vs 下选项「+45 基础速度（满破 +54 速）」
                 let vital_headroom = self.base.uma.max_vital - self.base.uma.vital;
-                let spd_headroom = self.base.uma.five_status_limit[0] - self.base.uma.five_status[0];
+                let spd_headroom =
+                    self.base.uma.five_status_limit[0] - self.base.uma.five_status[0];
                 if vital_headroom < 25 && spd_headroom >= 35 {
                     self.add_status_friend(0, 45);
                 } else {

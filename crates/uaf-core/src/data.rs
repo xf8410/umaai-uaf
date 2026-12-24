@@ -66,9 +66,10 @@ impl UafData {
     pub fn load(root: impl AsRef<Path>) -> Result<Self> {
         let root = root.as_ref();
         let path = root.join(UAF_DATA_FILE);
-        let text =
-            std::fs::read_to_string(&path).with_context(|| format!("读取剧本数据失败: {}", path.display()))?;
-        let mut data = Self::parse(&text).with_context(|| format!("剧本数据来源: {}", path.display()))?;
+        let text = std::fs::read_to_string(&path)
+            .with_context(|| format!("读取剧本数据失败: {}", path.display()))?;
+        let mut data =
+            Self::parse(&text).with_context(|| format!("剧本数据来源: {}", path.display()))?;
         let pool_path = root.join(CARD_SKILL_POOL_FILE);
         if pool_path.is_file() {
             data.skill_pool = CardSkillPool::load(&pool_path)?;
@@ -108,7 +109,11 @@ impl UafData {
     }
 
     fn validate(&self) -> Result<()> {
-        ensure!(self.scenario_id == 7, "UAF scenario_id 应为 7，实际 {}", self.scenario_id);
+        ensure!(
+            self.scenario_id == 7,
+            "UAF scenario_id 应为 7，实际 {}",
+            self.scenario_id
+        );
         ensure!(self.fail_rate_basic > 0, "fail_rate_basic 必须为正");
         ensure!(
             self.basic_five_status_limit.iter().all(|&v| v >= 1200),
@@ -152,8 +157,13 @@ mod tests {
 
     #[test]
     fn reject_unknown_field() {
-        let text = std::fs::read_to_string(testing::data_dir().join(UAF_DATA_FILE)).expect("读取资产");
-        let bad = text.replacen("\"scenario_id\": 7,", "\"scenario_id\": 7, \"extra\": 1,", 1);
+        let text =
+            std::fs::read_to_string(testing::data_dir().join(UAF_DATA_FILE)).expect("读取资产");
+        let bad = text.replacen(
+            "\"scenario_id\": 7,",
+            "\"scenario_id\": 7, \"extra\": 1,",
+            1,
+        );
         assert!(UafData::parse(&bad).is_err(), "未知键必须报错");
     }
 }

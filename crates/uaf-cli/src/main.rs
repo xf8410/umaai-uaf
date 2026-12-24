@@ -75,7 +75,8 @@ fn load_distilled_if_enabled(uaf_cfg: &UafConfig) -> Result<Option<Arc<Distilled
 
 /// 为在线帧派生非零动态搜索种子（混合会话启动熵、帧序号与帧内容 FNV-1a 哈希，避免全回合写死 seed=0）
 fn derive_online_seed(session_salt: u64, frame_seq: u64, frame_contents: &str) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325 ^ session_salt ^ frame_seq.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    let mut h: u64 =
+        0xcbf2_9ce4_8422_2325 ^ session_salt ^ frame_seq.wrapping_mul(0x9E37_79B9_7F4A_7C15);
     for &b in frame_contents.as_bytes() {
         h ^= u64::from(b);
         h = h.wrapping_mul(0x0000_0100_0000_01b3);
@@ -138,7 +139,8 @@ fn run_online(args: Vec<String>) -> Result<()> {
                 Ok(value) => value,
                 Err(err) => error_payload(uaf_ai::SCENARIO_KEY, &format!("{err:#}")),
             },
-            FrameKind::FinalScore => match session.handle_final_frame(&frame.contents, scenario_id) {
+            FrameKind::FinalScore => match session.handle_final_frame(&frame.contents, scenario_id)
+            {
                 Ok(value) => value,
                 Err(err) => error_payload(uaf_ai::SCENARIO_KEY, &format!("{err:#}")),
             },
@@ -147,7 +149,14 @@ fn run_online(args: Vec<String>) -> Result<()> {
     }
     println!(
         "{}",
-        final_payload(0, uaf_ai::SCENARIO_KEY, false, None, None, Some("loop_finished"))
+        final_payload(
+            0,
+            uaf_ai::SCENARIO_KEY,
+            false,
+            None,
+            None,
+            Some("loop_finished")
+        )
     );
     Ok(())
 }
@@ -214,7 +223,8 @@ fn run_game(trainer_name: &str) -> Result<()> {
     let mut runner = Runner::new(&cfg, &mut fe)?;
     match trainer_name {
         "uaf" => {
-            let trainer = UafTrainer::load_from_data_dir(uaf_cfg, DATA_ROOT).context("载入训练员失败")?;
+            let trainer =
+                UafTrainer::load_from_data_dir(uaf_cfg, DATA_ROOT).context("载入训练员失败")?;
             eprintln!("distilled={}", trainer.has_distilled());
             runner.run_game(game, &trainer, None)?;
         }

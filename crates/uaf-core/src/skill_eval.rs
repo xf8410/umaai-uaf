@@ -137,7 +137,8 @@ impl CardSkillPool {
 
     /// 解析 `cardSkillPool.json` 文本并校验 schema 版本
     pub fn parse(text: &str) -> Result<Self> {
-        let raw: RawCardSkillPool = serde_json::from_str(text).context("解析 cardSkillPool.json 失败")?;
+        let raw: RawCardSkillPool =
+            serde_json::from_str(text).context("解析 cardSkillPool.json 失败")?;
         ensure!(
             raw.schema_version == EXPECTED_SCHEMA_VERSION,
             "cardSkillPool.json schemaVersion 应为 {EXPECTED_SCHEMA_VERSION}，实际 {}",
@@ -146,12 +147,14 @@ impl CardSkillPool {
         let skills = parse_u32_map("skills", raw.skills, |s| SkillEntry {
             base_cost: s.base_cost,
         })?;
-        let support_cards = parse_u32_map("supportCards", raw.support_cards, |c| SupportCardSkillSet {
-            hint_skills: c.hint_skills,
-            event_skills: c.event_skills,
-        })?;
+        let support_cards =
+            parse_u32_map("supportCards", raw.support_cards, |c| SupportCardSkillSet {
+                hint_skills: c.hint_skills,
+                event_skills: c.event_skills,
+            })?;
         let uma_fixed_skills = parse_u32_map("umaFixedSkills", raw.uma_fixed_skills, |v| v)?;
-        let scenario_fixed_skills = parse_u32_map("scenarioFixedSkills", raw.scenario_fixed_skills, |v| v)?;
+        let scenario_fixed_skills =
+            parse_u32_map("scenarioFixedSkills", raw.scenario_fixed_skills, |v| v)?;
         Ok(Self {
             schema_version: raw.schema_version,
             skills,
@@ -169,7 +172,12 @@ impl CardSkillPool {
 
     /// 按育成马娘与编成支援卡构造离线技能池先验 [`DeckPoolPrior`]
     #[must_use]
-    pub fn build_deck_prior(&self, uma_id: u32, card_ids: &[u32], params: &SkillEvalConfig) -> Option<DeckPoolPrior> {
+    pub fn build_deck_prior(
+        &self,
+        uma_id: u32,
+        card_ids: &[u32],
+        params: &SkillEvalConfig,
+    ) -> Option<DeckPoolPrior> {
         if self.is_empty() {
             return None;
         }
@@ -204,7 +212,10 @@ impl CardSkillPool {
             return None;
         }
         let avg_base_cost = (known_cost_sum + fallback_n * params.fallback_base_cost) / n_deck;
-        Some(DeckPoolPrior { n_deck, avg_base_cost })
+        Some(DeckPoolPrior {
+            n_deck,
+            avg_base_cost,
+        })
     }
 
     /// 由在线帧 `skillHints` 构造实测技能池快照 [`OnlineSkillSnapshot`]
@@ -251,7 +262,11 @@ pub fn resolve_terminal_pool(
     let Some(snap) = snapshot else {
         if let Some(p) = prior {
             let n_end = (p.n_deck + params.inherit_skill_count).max(1.0);
-            return (n_end, n_end * p.avg_base_cost, f64::from(current_total_hints.max(0)));
+            return (
+                n_end,
+                n_end * p.avg_base_cost,
+                f64::from(current_total_hints.max(0)),
+            );
         }
         return (
             params.pool_skill_count.max(1.0),
@@ -320,7 +335,8 @@ pub fn eval_skill_score_parts(
     cfg: &SkillEvalConfig,
 ) -> (f64, f64) {
     let p = pure_pt.max(0.0);
-    let (mult, c_max, c_knee) = pool_curve_params(n_end, total_base_cost, total_hints, qie_discount, cfg);
+    let (mult, c_max, c_knee) =
+        pool_curve_params(n_end, total_base_cost, total_hints, qie_discount, cfg);
     let m1 = cfg.k_hi * mult;
     let m2 = cfg.k_lo * mult;
     if p <= c_knee {
@@ -328,7 +344,10 @@ pub fn eval_skill_score_parts(
     } else if p <= c_max {
         (c_knee * m1 + (p - c_knee) * m2, 0.0)
     } else {
-        (c_knee * m1 + (c_max - c_knee) * m2, (p - c_max) * cfg.tail_slope)
+        (
+            c_knee * m1 + (c_max - c_knee) * m2,
+            (p - c_max) * cfg.tail_slope,
+        )
     }
 }
 
@@ -439,7 +458,9 @@ mod tests {
         assert_eq!(ov_mid, 0.0);
         assert!(eff_mid > eff_lo);
         assert_eq!(eff_hi, eff_hi2, "超过 C_max 后有效区得分饱和");
-        let ov_slope = ((eff_hi2 * cfg.pt_favor_rate + ov_hi2) - (eff_hi * cfg.pt_favor_rate + ov_hi)) / 1000.0;
+        let ov_slope = ((eff_hi2 * cfg.pt_favor_rate + ov_hi2)
+            - (eff_hi * cfg.pt_favor_rate + ov_hi))
+            / 1000.0;
         assert!(
             (ov_slope - cfg.tail_slope).abs() < 1e-9,
             "溢出区边际斜率不应被 pt_favor_rate 放大"
@@ -463,7 +484,9 @@ mod tests {
         }"#;
         let pool = CardSkillPool::parse(json)?;
         let cfg = SkillEvalConfig::default();
-        let prior = pool.build_deck_prior(100101, &[300014], &cfg).expect("应构造有效先验");
+        let prior = pool
+            .build_deck_prior(100101, &[300014], &cfg)
+            .expect("应构造有效先验");
         assert!((prior.n_deck - 3.0).abs() < 1e-9);
         assert!((prior.avg_base_cost - (160.0 + 200.0 + 340.0) / 3.0).abs() < 1e-9);
 

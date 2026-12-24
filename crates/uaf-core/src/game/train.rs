@@ -178,7 +178,8 @@ impl UafGame {
                             wiz_vital_bonuses[train] += eff.wiz_vital_bonus;
                         }
                     }
-                } else if person.person_type == PersonType::Npc && person.chara_id == RYOKA_CHARA_ID {
+                } else if person.person_type == PersonType::Npc && person.chara_id == RYOKA_CHARA_ID
+                {
                     // 编成外凉花（非卡凉花）计入参加サポカ数，影响 card_num_level_bonus 查表与人头倍率
                     card_num += 1;
                 }
@@ -188,7 +189,11 @@ impl UafGame {
             preview.shining_num[train] = shining_num;
 
             let base_gain = 3 + self.data.card_num_level_bonus[card_num.min(5)];
-            let shining_scaled = if shining_num > 0 { base_gain * 2 } else { base_gain };
+            let shining_scaled = if shining_num > 0 {
+                base_gain * 2
+            } else {
+                base_gain
+            };
             let not_train_bonus = if self.uaf.last_turn_not_train { 3 } else { 0 };
             preview.level_gain[train] = shining_scaled + link_num + not_train_bonus;
         }
@@ -302,9 +307,12 @@ impl UafGame {
 
             // 体力消耗（UAF 训练不回体力；1..=5 连击基础消耗分别为 15/16/17/17/18）
             let vital_cost_basic = (LINK_VITAL_COST[color_num] - wiz_vital_bonuses[train]).max(0);
-            let raw_vital_change = -((f64::from(vital_cost_basic) * vital_cost_muls[train]).floor() as i32);
-            preview.vital_change[train] =
-                raw_vital_change.clamp(-self.base.uma.vital, self.base.uma.max_vital - self.base.uma.vital);
+            let raw_vital_change =
+                -((f64::from(vital_cost_basic) * vital_cost_muls[train]).floor() as i32);
+            preview.vital_change[train] = raw_vital_change.clamp(
+                -self.base.uma.vital,
+                self.base.uma.max_vital - self.base.uma.vital,
+            );
 
             // 失败率二次公式
             let dif = (x0 - f64::from(self.base.uma.vital)).max(0.0);
@@ -322,7 +330,12 @@ impl UafGame {
     }
 
     /// 执行训练动作（含相谈、失败率判定、收益/等级/羁绊/Hint/凉花点击与 Buff 递减）
-    pub(crate) fn execute_train(&mut self, train: usize, xiangtan: Xiangtan, rng: &mut impl Rng) -> Result<()> {
+    pub(crate) fn execute_train(
+        &mut self,
+        train: usize,
+        xiangtan: Xiangtan,
+        rng: &mut impl Rng,
+    ) -> Result<()> {
         ensure!(train < 5, "训练下标越界: {train}");
         self.uaf.apply_xiangtan(xiangtan)?;
 
@@ -355,7 +368,9 @@ impl UafGame {
             let sel_color = self.uaf.training_color[train].as_index();
             for i in 0..5 {
                 if self.uaf.training_color[i].as_index() == sel_color {
-                    let next = (i32::from(self.uaf.training_level[sel_color][i]) + preview.level_gain[i]).min(100);
+                    let next = (i32::from(self.uaf.training_level[sel_color][i])
+                        + preview.level_gain[i])
+                        .min(100);
                     self.uaf.training_level[sel_color][i] = next as u8;
                 }
             }
@@ -484,11 +499,26 @@ mod tests {
     #[test]
     fn link_vital_cost_matches_spec_for_4_and_5_links() {
         let game = make_clean_game();
-        let p3 = game.preview_training_with_colors([Color::Blue, Color::Blue, Color::Blue, Color::Red, Color::Yellow]);
-        let p4 = game.preview_training_with_colors([Color::Blue, Color::Blue, Color::Blue, Color::Blue, Color::Yellow]);
+        let p3 = game.preview_training_with_colors([
+            Color::Blue,
+            Color::Blue,
+            Color::Blue,
+            Color::Red,
+            Color::Yellow,
+        ]);
+        let p4 = game.preview_training_with_colors([
+            Color::Blue,
+            Color::Blue,
+            Color::Blue,
+            Color::Blue,
+            Color::Yellow,
+        ]);
         let p5 = game.preview_training_with_colors([Color::Blue; 5]);
         assert_eq!(p3.vital_change[0], -17);
-        assert_eq!(p4.vital_change[0], -17, "4 连击基础体力消耗应与 3 连击同为 17");
+        assert_eq!(
+            p4.vital_change[0], -17,
+            "4 连击基础体力消耗应与 3 连击同为 17"
+        );
         assert_eq!(p5.vital_change[0], -18, "5 连击基础体力消耗应为 18");
     }
 
@@ -505,9 +535,18 @@ mod tests {
             card_id: None,
         });
         game.base.distribution[0].push(0);
-        let p = game.preview_training_with_colors([Color::Blue, Color::Red, Color::Yellow, Color::Red, Color::Yellow]);
+        let p = game.preview_training_with_colors([
+            Color::Blue,
+            Color::Red,
+            Color::Yellow,
+            Color::Red,
+            Color::Yellow,
+        ]);
         // 基础 3 + card_num_level_bonus[1] (=1) + link_num (=1) = 5
-        assert_eq!(p.level_gain[0], 5, "非卡凉花应同时计入参加サポカ数(+1)与 Link(+1)");
+        assert_eq!(
+            p.level_gain[0], 5,
+            "非卡凉花应同时计入参加サポカ数(+1)与 Link(+1)"
+        );
     }
 
     #[test]
@@ -518,7 +557,10 @@ mod tests {
         // 把耐力等级推到 50 级 -> link_add = 3，3 * 1.2 = 3.6 -> floor = 3（若误乘 1.2 成长率会变成 4.32 -> 4）
         game.uaf.training_level[0][1] = 50;
         let p = game.preview_training_with_colors([Color::Blue; 5]);
-        assert_eq!(p.train_value[0][1], 3, "0 起步连击副属性应吃 card_mul 但不吃马娘成长率");
+        assert_eq!(
+            p.train_value[0][1], 3,
+            "0 起步连击副属性应吃 card_mul 但不吃马娘成长率"
+        );
     }
 
     #[test]
@@ -528,6 +570,9 @@ mod tests {
         game.uaf.training_level[0][1] = 10; // 低竞技等级在夏合宿仍按 Lv5 折算 link_add = 3
         let p = game.preview_training_with_colors([Color::Blue; 5]);
         // 耐力在蓝速 Lv5 基础值为 0，夏合宿 link_add = 3，乘绝好调 1.2 -> floor(3.6) = 3
-        assert_eq!(p.train_value[0][1], 3, "夏合宿期间连击副属性基础值应按设施 Lv5 取 3");
+        assert_eq!(
+            p.train_value[0][1], 3,
+            "夏合宿期间连击副属性基础值应按设施 Lv5 取 3"
+        );
     }
 }

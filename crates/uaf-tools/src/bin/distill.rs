@@ -122,7 +122,8 @@ fn main() -> Result<()> {
                     let turn_seed = game_seed
                         .wrapping_mul(0x9E37_79B9_7F4A_7C15)
                         .wrapping_add(game.turn() as u64);
-                    let out = search_root_with_trainer(&game, &uaf_cfg, &rollout_trainer, turn_seed)?;
+                    let out =
+                        search_root_with_trainer(&game, &uaf_cfg, &rollout_trainer, turn_seed)?;
                     if out.ess_warning {
                         ess_warnings += 1;
                     }
@@ -144,7 +145,8 @@ fn main() -> Result<()> {
 
                     for (idx, &action) in actions.iter().enumerate() {
                         let sample_n = out.candidate_n[idx];
-                        if filter_coarse && !out.fine_indices.contains(&idx) && idx != out.best_idx {
+                        if filter_coarse && !out.fine_indices.contains(&idx) && idx != out.best_idx
+                        {
                             continue;
                         }
                         if idx == out.best_idx {

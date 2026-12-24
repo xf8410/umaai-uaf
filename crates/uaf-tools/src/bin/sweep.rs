@@ -26,7 +26,9 @@ fn main() -> Result<()> {
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--mode" => {
-                mode = args.next().ok_or_else(|| anyhow!("--mode 需要 apex 或 weights"))?;
+                mode = args
+                    .next()
+                    .ok_or_else(|| anyhow!("--mode 需要 apex 或 weights"))?;
             }
             "--games" => {
                 games = args
@@ -99,10 +101,16 @@ fn main() -> Result<()> {
                             uaf_cfg.search.apex.enabled = false;
                         }
                     }
-                    let (summary, _) =
-                        run_batch_with_distilled(&cfg, data.clone(), &uaf_cfg, distilled.clone(), games, seed)?;
-                    let ess_warning =
-                        uaf_cfg.search.apex.enabled && summary.apex_ess_ratio < uaf_cfg.search.apex.min_ess_ratio;
+                    let (summary, _) = run_batch_with_distilled(
+                        &cfg,
+                        data.clone(),
+                        &uaf_cfg,
+                        distilled.clone(),
+                        games,
+                        seed,
+                    )?;
+                    let ess_warning = uaf_cfg.search.apex.enabled
+                        && summary.apex_ess_ratio < uaf_cfg.search.apex.min_ess_ratio;
                     rows.push(serde_json::json!({
                         "mode": "apex",
                         "distilled_active": distilled.is_some(),
@@ -167,8 +175,14 @@ fn main() -> Result<()> {
                 let mut uaf_cfg = base_uaf_cfg.clone();
                 uaf_cfg.search.search_n = eff_search_n;
                 apply(&mut uaf_cfg);
-                let (summary, _) =
-                    run_batch_with_distilled(&cfg, data.clone(), &uaf_cfg, distilled.clone(), games, seed)?;
+                let (summary, _) = run_batch_with_distilled(
+                    &cfg,
+                    data.clone(),
+                    &uaf_cfg,
+                    distilled.clone(),
+                    games,
+                    seed,
+                )?;
                 rows.push(serde_json::json!({
                     "mode": "weights",
                     "preset": name,

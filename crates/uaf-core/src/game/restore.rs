@@ -74,9 +74,9 @@ impl UafGame {
         skill_eval: &SkillEvalConfig,
     ) -> Result<(Self, Vec<FrameNote>)> {
         let FrameOutcome { game: base, notes } = status.to_base_game(params)?;
-        let skill_pool_prior = data
-            .skill_pool()
-            .build_deck_prior(base.uma.uma_id, &status.card_id, skill_eval);
+        let skill_pool_prior =
+            data.skill_pool()
+                .build_deck_prior(base.uma.uma_id, &status.card_id, skill_eval);
         let uaf = UafState {
             is_link_uma: data.is_link_chara(base.uma.uma_id),
             skill_pool_prior,
@@ -101,7 +101,13 @@ impl UafGame {
         params: &BaseParams,
         data: Arc<UafData>,
     ) -> Result<(Self, Vec<FrameNote>)> {
-        Self::from_frame_json_with_skill_eval(frame_json, status, params, data, &SkillEvalConfig::default())
+        Self::from_frame_json_with_skill_eval(
+            frame_json,
+            status,
+            params,
+            data,
+            &SkillEvalConfig::default(),
+        )
     }
 
     /// 从完整在线帧 JSON 还原局面（透传自定义 `SkillEvalConfig`，用于动态技能池先验与 `skillHints` 快照）

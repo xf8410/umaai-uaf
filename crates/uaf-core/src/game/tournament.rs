@@ -117,8 +117,14 @@ mod tests {
         assert_eq!(wins, 12);
         assert_eq!(game.base.uma.vital, 65, "12 胜综合优胜应回复 15 体力");
         assert_eq!(game.base.uma.motivation, 4, "12 胜综合优胜应提升 1 档干劲");
-        assert_eq!(game.base.uma.five_status[0], 123, "12 胜 Link 育成马应获 20+3 属性");
-        assert_eq!(game.base.uma.total_hints, 1, "第 4 届综合优胜应计入 1 级固定剧本 Hint");
+        assert_eq!(
+            game.base.uma.five_status[0], 123,
+            "12 胜 Link 育成马应获 20+3 属性"
+        );
+        assert_eq!(
+            game.base.uma.total_hints, 1,
+            "第 4 届综合优胜应计入 1 级固定剧本 Hint"
+        );
     }
 
     #[test]
@@ -129,6 +135,9 @@ mod tests {
         assert_eq!(wins, 0);
         assert_eq!(game.base.uma.vital, 50);
         assert_eq!(game.base.uma.motivation, 3);
-        assert_eq!(game.base.uma.five_status[0], 105, "败场不应发放 Link +3 属性");
+        assert_eq!(
+            game.base.uma.five_status[0], 105,
+            "败场不应发放 Link +3 属性"
+        );
     }
 }

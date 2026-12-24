@@ -179,7 +179,10 @@ mod tests {
         let ce_stable = certainty_equivalent(&stable, &apex);
         let ce_tail = certainty_equivalent(&high_tail, &apex);
         assert!((ce_stable - 35000.0).abs() < 1e-9);
-        assert!(ce_tail > ce_stable + 1000.0, "等均值下高上限分布应获得更高 APEX CE");
+        assert!(
+            ce_tail > ce_stable + 1000.0,
+            "等均值下高上限分布应获得更高 APEX CE"
+        );
     }
 
     #[test]
@@ -225,7 +228,10 @@ mod tests {
 
         // 单极端值主导时 Kish ESS 显著低于样本数 N=20
         let ratio = ess_ratio(&skewed, &apex);
-        assert!(ratio < 0.25, "单极端值主导时 ESS 比例应明显退化，实得 {ratio:.3}");
+        assert!(
+            ratio < 0.25,
+            "单极端值主导时 ESS 比例应明显退化，实得 {ratio:.3}"
+        );
     }
 
     #[test]
