@@ -1,5 +1,7 @@
 name: Distill retrain ExIt + bench AB (20261224)
 on:
+  push:
+    branches: [distill/retrain-20261224]
   workflow_dispatch:
 permissions:
   contents: read
