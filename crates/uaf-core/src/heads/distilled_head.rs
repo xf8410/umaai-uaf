@@ -398,8 +398,8 @@ pub fn extract_cand_features(
     let mut same_count = 0u32;
     let mut lv_gain_sum = 0u16;
     let mut gap_closed_count = 0u32;
-    for i in 0..5 {
-        if colors[i] != sel_color {
+    for (i, &color) in colors.iter().enumerate() {
+        if color != sel_color {
             continue;
         }
         same_count += 1;
