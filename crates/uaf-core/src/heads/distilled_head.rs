@@ -166,6 +166,12 @@ impl DistilledPolicy {
         Ok(Some(Self::load_file(&path)?))
     }
 
+    /// 状态通路是否退化（w_state 全零）：fork 严格加载防假接入用
+    #[must_use]
+    pub fn state_path_is_dead(&self) -> bool {
+        self.w_state_t.iter().flatten().all(|&w| w == 0.0)
+    }
+
     /// 预计算局面隐藏层贡献 `h_state = b1 + W_state * state`（每决策点调用 1 次）
     #[inline]
     #[must_use]
