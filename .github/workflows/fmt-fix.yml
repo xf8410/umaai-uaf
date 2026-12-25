@@ -1,0 +1,15 @@
+name: fmt-fix
+on: {push: {branches: [sync/upstream-20261225]}}
+permissions: {contents: write}
+jobs:
+  fmt:
+    if: "!contains(github.event.head_commit.message, '[fmt]')"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: sync/upstream-20261225, submodules: true}
+      - uses: dtolnay/rust-toolchain@1.99.0
+        with: {components: rustfmt}
+      - run: cargo fmt --all
+      - uses: stefanzweifel/git-auto-commit-action@v5
+        with: {commit_message: 'style: cargo fmt after upstream sync [fmt]', branch: sync/upstream-20261225}
