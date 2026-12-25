@@ -523,8 +523,8 @@ impl UafGame {
                     .min(100);
                 self.uaf.training_level[sel_color][train] = next as u8;
             } else {
-                for i in 0..5 {
-                    if colors[i].as_index() == sel_color {
+                for (i, color) in colors.iter().enumerate() {
+                    if color.as_index() == sel_color {
                         let next = (i32::from(self.uaf.training_level[sel_color][i])
                             + base.level_gain[i])
                             .min(100);
