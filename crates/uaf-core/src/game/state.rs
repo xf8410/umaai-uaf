@@ -145,10 +145,14 @@ pub struct UafState {
     pub ryoka: RyokaState,
     /// 当前育成马娘是否为 Link 角色
     pub is_link_uma: bool,
+    /// 当回合训练限制（`Some(0..5)` 时仅允许执行该训练且不触发同色 Link 训练；回合推进自动清零）
+    pub locked_training: Option<u8>,
     /// 离线动态卡组技能池先验（建局/还原时算一次，rollout 零分配拷贝）
     pub skill_pool_prior: Option<DeckPoolPrior>,
     /// 在线帧实测技能池快照（还原时由 `skillHints` 算一次，rollout 零分配拷贝）
     pub online_skill_snapshot: Option<OnlineSkillSnapshot>,
+    /// 灵感效率折算的小数进位余量（`hint_efficiency = 0.92`，不消耗随机流）
+    pub hint_carry: f32,
 }
 
 impl Default for UafState {
@@ -169,8 +173,10 @@ impl Default for UafState {
             buff_num: [0; 3],
             ryoka: RyokaState::default(),
             is_link_uma: false,
+            locked_training: None,
             skill_pool_prior: None,
             online_skill_snapshot: None,
+            hint_carry: 0.0,
         }
     }
 }

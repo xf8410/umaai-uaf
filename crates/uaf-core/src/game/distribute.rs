@@ -5,6 +5,7 @@ use rand::Rng;
 use umasim::game::PersonType;
 use umasim::game::base::BasePerson;
 
+use super::event::cached_event_data;
 use super::{Color, RyokaKind, RyokaState, UafGame};
 
 /// SSR 都留岐凉花支援卡 ID（5 位）
@@ -34,9 +35,7 @@ impl UafGame {
 
         for (idx, person) in persons.into_iter().enumerate() {
             if let Some(card) = self.base.deck.get(idx)
-                && (card.card_id == RYOKA_SSR_CARD_ID
-                    || card.card_id == RYOKA_R_CARD_ID
-                    || card.card_type == 5)
+                && (card.card_id == RYOKA_SSR_CARD_ID || card.card_id == RYOKA_R_CARD_ID)
             {
                 let is_ssr = card.card_id == RYOKA_SSR_CARD_ID || card.data.rarity >= 3;
                 let rank = (card.rank as usize).min(4);
@@ -84,7 +83,7 @@ impl UafGame {
             });
         }
 
-        self.base.distribution = vec![Vec::new(); 5];
+        self.base.distribution = (0..5).map(|_| Vec::with_capacity(5)).collect();
         self.check_ryoka_guyou();
         Ok(())
     }
@@ -112,7 +111,13 @@ impl UafGame {
     /// 5. 5 个训练位独立均匀随机取蓝/红/黄。
     pub(crate) fn distribute_turn(&mut self, rng: &mut impl Rng) -> Result<()> {
         self.check_ryoka_guyou();
-        self.base.distribution = vec![Vec::new(); 5];
+        if self.base.distribution.len() == 5 {
+            for slot in &mut self.base.distribution {
+                slot.clear();
+            }
+        } else {
+            self.base.distribution = (0..5).map(|_| Vec::with_capacity(5)).collect();
+        }
         for p in &mut self.persons {
             p.is_hint = false;
         }
@@ -124,7 +129,9 @@ impl UafGame {
         let guyou = self.uaf.ryoka.guyou_effective;
 
         // 第一轮：友人 / 团卡 / 理事长 / 记者（每训练位至多 1 人；编成外非卡凉花不参与此互斥桶）
-        let mut buckets: [Vec<i32>; 5] = Default::default();
+        // 纯栈桶（UAF 最多 9 人头，零堆分配）
+        let mut buckets = [[0i32; 16]; 5];
+        let mut bucket_lens = [0usize; 5];
         for (idx, p) in self.persons.iter().enumerate() {
             if p.person_type == PersonType::Reporter && self.base.turn <= 12 {
                 continue;
@@ -145,16 +152,18 @@ impl UafGame {
             };
             let weights = [100.0, 100.0, 100.0, 100.0, 100.0, absent_weight];
             let slot = sample_weighted_6(&weights, rng);
-            if slot < 5 {
-                buckets[slot].push(idx as i32);
+            if slot < 5 && bucket_lens[slot] < buckets[slot].len() {
+                buckets[slot][bucket_lens[slot]] = idx as i32;
+                bucket_lens[slot] += 1;
             }
         }
-        for (train, bucket) in buckets.iter_mut().enumerate() {
-            if !bucket.is_empty() {
-                let pick = bucket[rng.random_range(0..bucket.len())];
+        for train in 0..5 {
+            let len = bucket_lens[train];
+            if len > 0 {
+                let pick = buckets[train][rng.random_range(0..len)];
                 self.base.distribution[train].push(pick);
             }
-            bucket.clear();
+            bucket_lens[train] = 0;
         }
 
         // 第二轮：普通支援卡 + 编成外非卡凉花（每训练位总人数上限 5，不与理事长/记者互斥）
@@ -163,8 +172,9 @@ impl UafGame {
                 // 非卡凉花按友人标准分布：单槽 1/6，总出场率 5/6 ≈ 83.3%
                 let weights = [100.0, 100.0, 100.0, 100.0, 100.0, 100.0];
                 let slot = sample_weighted_6(&weights, rng);
-                if slot < 5 {
-                    buckets[slot].push(idx as i32);
+                if slot < 5 && bucket_lens[slot] < buckets[slot].len() {
+                    buckets[slot][bucket_lens[slot]] = idx as i32;
+                    bucket_lens[slot] += 1;
                 }
                 continue;
             }
@@ -180,27 +190,32 @@ impl UafGame {
                 weights[p.train_type as usize] += deyilv;
             }
             let slot = sample_weighted_6(&weights, rng);
-            if slot < 5 {
-                buckets[slot].push(idx as i32);
+            if slot < 5 && bucket_lens[slot] < buckets[slot].len() {
+                buckets[slot][bucket_lens[slot]] = idx as i32;
+                bucket_lens[slot] += 1;
             }
         }
 
-        for (train, bucket) in buckets.iter_mut().enumerate() {
+        for train in 0..5 {
+            let mut len = bucket_lens[train];
             let max_head = 5usize.saturating_sub(self.base.distribution[train].len());
-            if bucket.len() <= max_head {
-                self.base.distribution[train].extend_from_slice(bucket);
+            if len <= max_head {
+                self.base.distribution[train].extend_from_slice(&buckets[train][..len]);
             } else {
-                // 无放回随机抽取 max_head 人
+                // 无放回随机抽取 max_head 人（与 Vec::swap_remove 逐位一致）
                 for _ in 0..max_head {
-                    let pick_idx = rng.random_range(0..bucket.len());
-                    let pid = bucket.swap_remove(pick_idx);
+                    let pick_idx = rng.random_range(0..len);
+                    let pid = buckets[train][pick_idx];
+                    len -= 1;
+                    buckets[train][pick_idx] = buckets[train][len];
                     self.base.distribution[train].push(pid);
                 }
             }
         }
 
-        // Hint 触发判定（黄 Buff 生效时全员强制亮红点）
+        // Hint 触发判定（黄 Buff 生效时全员强制亮红点；常规读取缓存 constants.base_hint_rate）
         let yellow_buff = self.uaf.buff_num[2] > 0;
+        let base_hint_rate = cached_event_data().map_or(0.06, |c| c.base_hint_rate);
         for train in 0..5 {
             for &pid in &self.base.distribution[train] {
                 let Ok(idx) = usize::try_from(pid) else {
@@ -221,7 +236,7 @@ impl UafGame {
                         .deck
                         .get(idx)
                         .map_or(0, |c| c.card_value().hint_prob_increase);
-                    let prob = (0.06 * (1.0 + 0.01 * f64::from(inc))).clamp(0.0, 1.0);
+                    let prob = (base_hint_rate * (1.0 + 0.01 * f64::from(inc))).clamp(0.0, 1.0);
                     rng.random_bool(prob)
                 };
                 if let Some(p) = self.persons.get_mut(idx) {

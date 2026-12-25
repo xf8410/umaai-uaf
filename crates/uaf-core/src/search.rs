@@ -29,7 +29,6 @@ use umasim::search::{
 use crate::UafConfig;
 use crate::config::ApexConfig;
 use crate::game::{Action, UafGame};
-use crate::skill_eval;
 use crate::trainer::UafTrainer;
 
 pub use trainer::SearchTrainer;
@@ -165,7 +164,7 @@ pub fn rollout_once(
     while branch.next() {
         branch.run_stage(trainer, &mut decision)?;
     }
-    skill_eval::terminal_score(&branch, &trainer.config().skill_eval)
+    trainer.terminal_score(&branch)
 }
 
 /// 在给定局面上运行 `RACE + APEX`（使用默认纯手写启发式作 Rollout 策略）
@@ -186,19 +185,26 @@ pub fn search_root_with_trainer(
     let actions = root.list_actions()?;
     ensure!(!actions.is_empty(), "当前局面没有合法动作可供搜索");
 
-    let policy_argmax = trainer.best_action_index(&root, &actions)?;
+    let policy_scores = trainer.score_actions(&root, &actions);
+    let mut policy_argmax = 0usize;
+    let mut best_policy_score = f64::NEG_INFINITY;
+    for (idx, &s) in policy_scores.iter().enumerate() {
+        if s > best_policy_score {
+            best_policy_score = s;
+            policy_argmax = idx;
+        }
+    }
 
     if actions.len() == 1 || config.search.search_n == 0 {
-        let scores = trainer.score_actions(&root, &actions);
-        let n_act = scores.len();
+        let n_act = policy_scores.len();
         return Ok(SearchOutput {
             best_action: actions[policy_argmax],
             best_idx: policy_argmax,
             policy_argmax,
             actions,
             candidate_n: vec![0; n_act],
-            candidate_means: scores.clone(),
-            candidate_ce: scores,
+            candidate_means: policy_scores.clone(),
+            candidate_ce: policy_scores,
             paired_se: vec![None; n_act],
             coarse_filtered: false,
             coarse_survivors: n_act,
@@ -228,10 +234,36 @@ pub fn search_root_with_trainer(
     let mut fine_indices: Vec<usize> = (0..num_actions).collect();
     let mut coarse_filtered = false;
 
-    // 阶段 1：峰值回合（合法动作数 > coarse_threshold）用引擎 FlatSearch 均匀 CRN 粗筛并保送 policy_argmax
+    // 阶段 1：峰值回合（合法动作数 > coarse_threshold）先可选策略预剪，再用引擎 FlatSearch 均匀 CRN 粗筛并保送 policy_argmax
     if num_actions > config.search.coarse_threshold && max_n > config.search.coarse_n {
         coarse_filtered = true;
         let coarse_n = config.search.coarse_n.min(max_n);
+        let prefilter_k = config.search.coarse_prefilter;
+        let coarse_indices: Vec<usize> =
+            if prefilter_k > 0 && trainer.has_distilled() && num_actions > prefilter_k {
+                let mut by_policy: Vec<(usize, f64)> =
+                    policy_scores.iter().copied().enumerate().collect();
+                by_policy.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+                let keep_pre = prefilter_k.max(config.search.coarse_keep).min(num_actions);
+                let mut pre: Vec<usize> = by_policy
+                    .into_iter()
+                    .take(keep_pre)
+                    .map(|(i, _)| i)
+                    .collect();
+                if !pre.contains(&policy_argmax) {
+                    if let Some(last) = pre.last_mut() {
+                        *last = policy_argmax;
+                    } else {
+                        pre.push(policy_argmax);
+                    }
+                }
+                pre.sort_unstable();
+                pre
+            } else {
+                (0..num_actions).collect()
+            };
+        let coarse_actions: Vec<Action> = coarse_indices.iter().map(|&i| actions[i]).collect();
+
         let coarse_cfg = make_engine_search_config(SearchScheme::Ucb, coarse_n, true);
         let coarse_searcher = FlatSearch::<UafGame>::new(coarse_cfg)
             .with_rollout_trainer(trainer.clone())
@@ -239,7 +271,7 @@ pub fn search_root_with_trainer(
             .with_probe(Arc::clone(&probe));
         let coarse_out = coarse_searcher.search_with_terminal(
             &root,
-            &actions,
+            &coarse_actions,
             &mut search_rng,
             |g, a, rseed| {
                 let s = rollout_once(g, *a, rseed, trainer)?;
@@ -250,14 +282,14 @@ pub fn search_root_with_trainer(
             },
         )?;
 
-        let mut ranked: Vec<(usize, f64)> = Vec::with_capacity(num_actions);
-        for idx in 0..num_actions {
-            let n = coarse_out.action_results[idx].count() as usize;
-            candidate_n[idx] = n;
+        let mut ranked: Vec<(usize, f64)> = Vec::with_capacity(coarse_indices.len());
+        for (local_i, &orig_idx) in coarse_indices.iter().enumerate() {
+            let n = coarse_out.action_results[local_i].count() as usize;
+            candidate_n[orig_idx] = n;
             let raw_vec: Vec<f64> = coarse_out
                 .ordered_rollouts
                 .as_ref()
-                .and_then(|o| o.per_candidate.get(idx))
+                .and_then(|o| o.per_candidate.get(local_i))
                 .map(|slots| {
                     slots
                         .iter()
@@ -266,17 +298,22 @@ pub fn search_root_with_trainer(
                         .collect()
                 })
                 .unwrap_or_default();
+            if coarse_out.terminal_results[local_i].terminal_score.count() > 0 {
+                candidate_means[orig_idx] =
+                    coarse_out.terminal_results[local_i].terminal_score.mean();
+            } else if !raw_vec.is_empty() {
+                candidate_means[orig_idx] = raw_vec.iter().sum::<f64>() / raw_vec.len() as f64;
+            }
             if !raw_vec.is_empty() {
-                candidate_means[idx] = raw_vec.iter().sum::<f64>() / raw_vec.len() as f64;
-                candidate_ce[idx] = apex::certainty_equivalent(&raw_vec, apex_cfg);
+                candidate_ce[orig_idx] = apex::certainty_equivalent(&raw_vec, apex_cfg);
             }
             let ucb = apex::ce_ucb(&raw_vec, apex_cfg, COARSE_UCB_Z);
-            raw_scores_by_action[idx] = raw_vec;
-            ranked.push((idx, ucb));
+            raw_scores_by_action[orig_idx] = raw_vec;
+            ranked.push((orig_idx, ucb));
         }
 
         ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
-        let keep = config.search.coarse_keep.clamp(2, num_actions);
+        let keep = config.search.coarse_keep.clamp(2, ranked.len());
         let mut survivors: Vec<usize> = ranked.into_iter().take(keep).map(|(idx, _)| idx).collect();
         if !survivors.contains(&policy_argmax) {
             if let Some(last) = survivors.last_mut() {
@@ -336,8 +373,12 @@ pub fn search_root_with_trainer(
             })
             .unwrap_or_default();
         let raw_vec: Vec<f64> = ordered_raw.iter().filter_map(|&v| v).collect();
-        if !raw_vec.is_empty() {
+        if fine_out.terminal_results[local_i].terminal_score.count() > 0 {
+            candidate_means[orig_idx] = fine_out.terminal_results[local_i].terminal_score.mean();
+        } else if !raw_vec.is_empty() {
             candidate_means[orig_idx] = raw_vec.iter().sum::<f64>() / raw_vec.len() as f64;
+        }
+        if !raw_vec.is_empty() {
             candidate_ce[orig_idx] = apex::certainty_equivalent(&raw_vec, apex_cfg);
         }
         raw_scores_by_action[orig_idx] = raw_vec;
@@ -362,9 +403,17 @@ pub fn search_root_with_trainer(
         }
     }
 
-    // 中选动作统计量（标准差与 APEX Kish ESS）
+    // 中选动作统计量（优先取 UafTerminal 原始标准差，避免 APEX utility clamp 截断）
     let best_scores = &raw_scores_by_action[best_idx];
-    let best_stdev = if best_scores.len() > 1 {
+    let best_stdev = if fine_out.terminal_results[fine_out.best_action_idx]
+        .terminal_score
+        .count()
+        > 1
+    {
+        fine_out.terminal_results[fine_out.best_action_idx]
+            .terminal_score
+            .stdev()
+    } else if best_scores.len() > 1 {
         let m = candidate_means[best_idx];
         let var = best_scores.iter().map(|&x| (x - m) * (x - m)).sum::<f64>()
             / (best_scores.len() - 1) as f64;
@@ -472,8 +521,7 @@ pub fn search_example_with_trainer(
     trainer: &UafTrainer,
     seed: u64,
 ) -> Result<SearchExample> {
-    let mut uaf_cfg = trainer.config().clone();
-    uaf_cfg.search.search_n = config.search_n;
+    let uaf_cfg = trainer.config_with_search_n(config.search_n);
     let out = search_root_with_trainer(game, &uaf_cfg, trainer, seed)?;
     Ok(SearchExample {
         best_action: out.best_action,

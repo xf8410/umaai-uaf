@@ -170,6 +170,13 @@ impl CardSkillPool {
         self.skills.is_empty()
     }
 
+    /// 查询单张支援卡的灵感技能池条目数（自动将 6 位 ID 归一至 5 位基础卡 ID）
+    #[must_use]
+    pub fn card_hint_skill_count(&self, card_id: u32) -> Option<i32> {
+        let card = self.support_cards.get(&normalize_card_id(card_id))?;
+        i32::try_from(card.hint_skills.len()).ok()
+    }
+
     /// 按育成马娘与编成支援卡构造离线技能池先验 [`DeckPoolPrior`]
     #[must_use]
     pub fn build_deck_prior(
@@ -400,6 +407,21 @@ pub fn marginal_pt_weight(uma: &Uma, cfg: &SkillEvalConfig) -> f64 {
     }
 }
 
+/// 计算当前局面纯真实技能点在动态技能池两段凹模型下的 `(effective_score, overflow_score)`
+#[must_use]
+pub fn eval_game_skill_parts(game: &UafGame, cfg: &SkillEvalConfig) -> (f64, f64) {
+    let uma = game.uma();
+    let pure_pt = f64::from(uma.skill_pt.max(0));
+    let (n_end, total_base_cost, total_hints) = resolve_terminal_pool(
+        game.uaf.skill_pool_prior,
+        game.uaf.online_skill_snapshot,
+        uma.total_hints,
+        cfg,
+    );
+    let q = qie_discount_of(&uma.flags);
+    eval_skill_score_parts(pure_pt, n_end, total_base_cost, total_hints, q, cfg)
+}
+
 /// 计算终局综合评分：`skill_eval.enabled == true` 时按动态技能池两段凹函数替换线性 PT 项
 pub fn terminal_score(game: &UafGame, cfg: &SkillEvalConfig) -> Result<f64> {
     let parts = game.uma().score_parts()?;
@@ -407,15 +429,7 @@ pub fn terminal_score(game: &UafGame, cfg: &SkillEvalConfig) -> Result<f64> {
         return Ok(f64::from(parts.total()));
     }
     let five_sum: i32 = parts.five_status.iter().sum();
-    let pure_pt = f64::from(game.uma().skill_pt.max(0));
-    let (n_end, total_base_cost, total_hints) = resolve_terminal_pool(
-        game.uaf.skill_pool_prior,
-        game.uaf.online_skill_snapshot,
-        game.uma().total_hints,
-        cfg,
-    );
-    let q = qie_discount_of(&game.uma().flags);
-    let (eff, ov) = eval_skill_score_parts(pure_pt, n_end, total_base_cost, total_hints, q, cfg);
+    let (eff, ov) = eval_game_skill_parts(game, cfg);
     Ok(f64::from(five_sum + parts.skill) + eff * cfg.pt_favor_rate + ov)
 }
 

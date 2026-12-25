@@ -1,43 +1,51 @@
 #!/usr/bin/env python3
-"""UAF 单头纯栈 DistilledPolicy (v4) 离线拟合脚本。
+"""UAF 单头纯栈 DistilledPolicy (v4) 离线拟合脚本（完整对齐 umaai-matsuri 范式）。
 
-特性（对齐 Matsuri 蒸馏管线并消除 ReLU 饱和 / w_state 塌缩）：
+特性：
+- 27 维全局状态 + 21 维候选特征 + 10 动作组偏置 → ReLU(32) → clamp(±1500)
+- 支持 `--target-key target_ce`（APEX CE 头）与 `--target-key target_mean`（低方差均值热启头）
 - 特征 z-score 标准化 + 导出时精确线性融合进 (w_state, w_cand, b1)
-- He 初始化 (w_state, w_cand) + 零初始化输出层 (w2=0, b2=0)
-- 向量化全批量 Adam + 余弦学习率退火 + tau 尺度输出 + stakes 加权 ListNet 损失
-- 按局（seed）分组的 K 折交叉验证，自动网格寻优 (tau, l2)
-- OOF KL / Regret 护栏 + 导出前权重健康度检查（拦截 w_state 归零与隐层死亡/低秩塌缩）
+- He 初始化 + 零初始化输出层 + 全批量 Adam + 余弦退火
+- `top1 - top2` 决策分歧 stakes 加权 ListNet 损失（与 matsuri 同口径）
+- 按局 `(file_idx, deck, seed)` 分组 K 折 CV + 固定评估温度 `eval_tau = 200`
+- 总体 OOF Regret/KL 护栏 + 逐卡组 OOF KL 护栏 + 权重健康度护栏
 
 用法：
-    python scripts/fit_distilled.py --input data/distill_r1.jsonl --output data/distilled_apex.toml
     python scripts/fit_distilled.py --input data/distill_r1.jsonl data/distill_r2.jsonl --output data/distilled_apex.toml
+    python scripts/fit_distilled.py --input data/distill_r1.jsonl data/distill_r2.jsonl --target-key target_mean --output data/distilled_mean.toml
 """
 
 from __future__ import annotations
 
 import argparse
+from collections import defaultdict
 import json
 import math
-import sys
 from pathlib import Path
+import sys
 from typing import Any
 
 import numpy as np
 
 VERSION = 4
-STATE_DIM = 24
-CAND_DIM = 18
+STATE_DIM = 27
+CAND_DIM = 21
 GROUPS = 10
 HIDDEN = 32
 RESIDUAL_CLAMP = 1500.0
+EVAL_TAU = 200.0
 
 
-def load_samples(paths: list[Path], min_cand_n: int = 0) -> list[dict[str, Any]]:
+def load_samples(
+    paths: list[Path],
+    target_key: str = "target_ce",
+    min_cand_n: int = 0,
+) -> list[dict[str, Any]]:
     samples: list[dict[str, Any]] = []
-    for path in paths:
+    for file_idx, path in enumerate(paths):
         if not path.exists():
             raise FileNotFoundError(f"输入样本文件不存在: {path}")
-        with path.open("r", encoding="utf-8") as fh:
+        with path.open("r", encoding="utf-8-sig") as fh:
             for line in fh:
                 line = line.strip()
                 if not line:
@@ -52,9 +60,11 @@ def load_samples(paths: list[Path], min_cand_n: int = 0) -> list[dict[str, Any]]
                         cands = filtered
                 if len(cands) < 2:
                     continue
-                target_ce = np.asarray([c["target_ce"] for c in cands], dtype=np.float64)
+                if any(target_key not in c for c in cands):
+                    raise ValueError(f"输入样本缺少目标字段 {target_key!r}: {path}")
+                target = np.asarray([c[target_key] for c in cands], dtype=np.float64)
                 base_score = np.asarray([c["base_score"] for c in cands], dtype=np.float64)
-                if not (np.all(np.isfinite(target_ce)) and np.all(np.isfinite(base_score))):
+                if not (np.all(np.isfinite(target)) and np.all(np.isfinite(base_score))):
                     continue
                 state = np.asarray(row["state"], dtype=np.float64)
                 cand = np.asarray([c["cand"] for c in cands], dtype=np.float64)
@@ -66,15 +76,19 @@ def load_samples(paths: list[Path], min_cand_n: int = 0) -> list[dict[str, Any]]
                     )
                 if not (np.all(np.isfinite(state)) and np.all(np.isfinite(cand))):
                     continue
+                deck = str(row.get("deck", "default"))
+                seed = int(row.get("seed", 0))
                 samples.append(
                     {
-                        "seed": int(row.get("seed", 0)),
+                        "game_key": f"{file_idx}:{deck}:{seed}",
+                        "deck": deck,
+                        "seed": seed,
                         "turn": int(row.get("turn", 0)),
                         "state": state,
                         "cand": cand,
                         "group": group,
                         "base": base_score,
-                        "target_ce": target_ce,
+                        "target": target,
                     }
                 )
     if not samples:
@@ -82,7 +96,7 @@ def load_samples(paths: list[Path], min_cand_n: int = 0) -> list[dict[str, Any]]
     return samples
 
 
-def pack_dataset(samples: list[dict[str, Any]]) -> dict[str, np.ndarray]:
+def pack_dataset(samples: list[dict[str, Any]]) -> dict[str, Any]:
     n_dec = len(samples)
     counts = np.asarray([len(s["base"]) for s in samples], dtype=np.int64)
     starts = np.zeros(n_dec, dtype=np.int64)
@@ -94,19 +108,21 @@ def pack_dataset(samples: list[dict[str, Any]]) -> dict[str, np.ndarray]:
     cands = np.concatenate([s["cand"] for s in samples], axis=0).astype(np.float64)
     groups = np.concatenate([s["group"] for s in samples], axis=0).astype(np.int64)
     base = np.concatenate([s["base"] for s in samples], axis=0).astype(np.float64)
-    target_ce = np.concatenate([s["target_ce"] for s in samples], axis=0).astype(np.float64)
+    target = np.concatenate([s["target"] for s in samples], axis=0).astype(np.float64)
     dec_idx = np.repeat(np.arange(n_dec, dtype=np.int64), counts)
+    decks = [str(s["deck"]) for s in samples]
 
-    # 每个决策点的 stakes 权重：按最优与次优/均值的 CE 差距加权，归一化到均值 1.0
+    # 对齐 umaai-matsuri：stakes 权重按最优与次优（top1 - top2）差距加权，归一化到均值 1.0
     gaps = np.empty(n_dec, dtype=np.float64)
     best_idx = np.empty(n_dec, dtype=np.int64)
     for i in range(n_dec):
         lo = int(starts[i])
         hi = lo + int(counts[i])
-        seg = target_ce[lo:hi]
+        seg = target[lo:hi]
         best_local = int(np.argmax(seg))
         best_idx[i] = lo + best_local
-        gaps[i] = float(seg[best_local] - np.mean(seg))
+        seg_sorted = np.sort(seg)
+        gaps[i] = float(seg_sorted[-1] - seg_sorted[-2])
 
     stakes = np.clip(gaps / 100.0, 0.2, 3.0)
     stakes /= max(float(np.mean(stakes)), 1e-12)
@@ -122,10 +138,11 @@ def pack_dataset(samples: list[dict[str, Any]]) -> dict[str, np.ndarray]:
         "cands": cands,
         "groups": groups,
         "base": base,
-        "target_ce": target_ce,
+        "target": target,
         "best_idx": best_idx,
         "stakes": stakes,
         "row_stakes": row_stakes,
+        "decks": decks,
     }
 
 
@@ -141,7 +158,7 @@ def segmented_softmax(
     return exp_v / seg_sum[dec_idx]
 
 
-def compute_norm_stats(packed: dict[str, np.ndarray]) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+def compute_norm_stats(packed: dict[str, Any]) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     s_mean = np.mean(packed["states"], axis=0)
     s_std = np.std(packed["states"], axis=0)
     s_std = np.where(s_std > 1e-5, s_std, 1.0)
@@ -158,13 +175,14 @@ def fuse_standardization(
     s_std: np.ndarray,
     c_mean: np.ndarray,
     c_std: np.ndarray,
-    tau: float,
+    out_scale: float,
 ) -> dict[str, Any]:
     w_state_fused = params["w_state"] / s_std[None, :]
     w_cand_fused = params["w_cand"] / c_std[None, :]
     b1_fused = params["b1"] - w_state_fused @ s_mean - w_cand_fused @ c_mean
-    w2_fused = params["w2"] * tau
-    b2_fused = float(params["b2"][0]) * tau
+    w2_fused = params["w2"] * out_scale
+    b2_arr = np.asarray(params["b2"], dtype=np.float64).reshape(-1)
+    b2_fused = float(b2_arr[0]) * out_scale
     return {
         "w_state": w_state_fused,
         "w_cand": w_cand_fused,
@@ -175,7 +193,7 @@ def fuse_standardization(
     }
 
 
-def predict_residuals_fused(packed: dict[str, np.ndarray], weights: dict[str, Any]) -> np.ndarray:
+def predict_residuals_fused(packed: dict[str, Any], weights: dict[str, Any]) -> np.ndarray:
     h_state = weights["b1"][None, :] + packed["states"] @ weights["w_state"].T
     pre = (
         h_state[packed["dec_idx"]]
@@ -187,49 +205,89 @@ def predict_residuals_fused(packed: dict[str, np.ndarray], weights: dict[str, An
     return np.clip(raw_res, -RESIDUAL_CLAMP, RESIDUAL_CLAMP)
 
 
+def predict_residuals_flat(
+    states_rows: np.ndarray,
+    cands_rows: np.ndarray,
+    groups: np.ndarray,
+    weights: dict[str, Any],
+) -> np.ndarray:
+    """按展平候选行直接前向推理（供 PKPO 训练脚本复用）。"""
+    pre = (
+        weights["b1"][None, :]
+        + states_rows @ weights["w_state"].T
+        + cands_rows @ weights["w_cand"].T
+        + weights["group_bias"][groups]
+    )
+    act = np.maximum(pre, 0.0)
+    raw_res = act @ weights["w2"] + float(weights["b2"])
+    return np.clip(raw_res, -RESIDUAL_CLAMP, RESIDUAL_CLAMP)
+
+
 def evaluate_packed(
-    packed: dict[str, np.ndarray],
+    packed: dict[str, Any],
     residuals: np.ndarray,
-    tau: float,
-) -> dict[str, float]:
+    eval_tau: float = EVAL_TAU,
+) -> dict[str, Any]:
     starts = packed["starts"]
     counts = packed["counts"]
     dec_idx = packed["dec_idx"]
-    target_ce = packed["target_ce"]
+    target = packed["target"]
     pred_scores = packed["base"] + residuals
 
-    p_target = segmented_softmax(target_ce / tau, starts, dec_idx)
-    p_pred = segmented_softmax(pred_scores / tau, starts, dec_idx)
+    p_target = segmented_softmax(target / eval_tau, starts, dec_idx)
+    p_pred = segmented_softmax(pred_scores / eval_tau, starts, dec_idx)
 
-    # KL(p_target || p_pred)
     kl_terms = p_target * (
         np.log(np.clip(p_target, 1e-12, 1.0)) - np.log(np.clip(p_pred, 1e-12, 1.0))
     )
     per_dec_kl = np.add.reduceat(kl_terms, starts)
 
     n_dec = int(packed["n_dec"])
+    decks = packed["decks"]
+    deck_hits: dict[str, int] = defaultdict(int)
+    deck_regret: dict[str, float] = defaultdict(float)
+    deck_kl: dict[str, float] = defaultdict(float)
+    deck_n: dict[str, int] = defaultdict(int)
+
     hits = 0
     regret_sum = 0.0
     for i in range(n_dec):
         lo = int(starts[i])
         hi = lo + int(counts[i])
         seg_pred = pred_scores[lo:hi]
-        seg_ce = target_ce[lo:hi]
+        seg_t = target[lo:hi]
         chosen = int(np.argmax(seg_pred))
-        best = int(np.argmax(seg_ce))
-        if chosen == best:
-            hits += 1
-        regret_sum += float(seg_ce[best] - seg_ce[chosen])
+        best = int(np.argmax(seg_t))
+        hit = 1 if chosen == best else 0
+        reg = max(0.0, float(seg_t[best] - seg_t[chosen]))
+        hits += hit
+        regret_sum += reg
+        dk = decks[i]
+        deck_hits[dk] += hit
+        deck_regret[dk] += reg
+        deck_kl[dk] += float(per_dec_kl[i])
+        deck_n[dk] += 1
+
+    per_deck = {
+        dk: {
+            "n_dec": deck_n[dk],
+            "top1_match": deck_hits[dk] / max(deck_n[dk], 1),
+            "mean_regret": deck_regret[dk] / max(deck_n[dk], 1),
+            "mean_kl": deck_kl[dk] / max(deck_n[dk], 1),
+        }
+        for dk in sorted(deck_n.keys())
+    }
 
     return {
         "top1_match": hits / max(n_dec, 1),
         "mean_regret": regret_sum / max(n_dec, 1),
         "mean_kl": float(np.mean(per_dec_kl)),
+        "per_deck": per_deck,
     }
 
 
 def fit_packed(
-    packed: dict[str, np.ndarray],
+    packed: dict[str, Any],
     epochs: int,
     lr: float,
     l2: float,
@@ -245,12 +303,12 @@ def fit_packed(
     dec_idx = packed["dec_idx"]
     groups = packed["groups"]
     base = packed["base"]
-    target_ce = packed["target_ce"]
+    target = packed["target"]
     row_stakes = packed["row_stakes"]
     n_dec = int(packed["n_dec"])
     total_rows = int(packed["total_rows"])
 
-    p_target = segmented_softmax(target_ce / tau, starts, dec_idx)
+    p_target = segmented_softmax(target / tau, starts, dec_idx)
 
     rng = np.random.default_rng(seed)
     scale1 = math.sqrt(2.0 / (STATE_DIM + CAND_DIM + 4))
@@ -267,11 +325,9 @@ def fit_packed(
     beta1, beta2, eps = 0.9, 0.999, 1e-8
 
     for ep in range(1, epochs + 1):
-        # 余弦学习率退火（最低 15% 初始学习率）
         lr_t = lr * (0.15 + 0.85 * 0.5 * (1.0 + math.cos(math.pi * (ep - 1) / max(epochs, 1))))
 
-        # 前向
-        h_state = params["b1"][None, :] + states_n @ params["w_state"].T  # (N_dec, H)
+        h_state = params["b1"][None, :] + states_n @ params["w_state"].T
         pre = h_state[dec_idx] + params["group_bias"][groups] + cands_n @ params["w_cand"].T
         act = np.maximum(pre, 0.0)
         raw_res = act @ params["w2"] + params["b2"][0]
@@ -280,7 +336,6 @@ def fit_packed(
         logits = (base + res) / tau
         q = segmented_softmax(logits, starts, dec_idx)
 
-        # 反向（logits = base/tau + raw_res，故 d(loss)/d(raw_res) = stakes*(q - p)/n_dec）
         in_clamp = (np.abs(scaled_res) < RESIDUAL_CLAMP).astype(np.float64)
         d_raw = row_stakes * (q - p_target) * in_clamp / n_dec + (res_l2 / total_rows) * raw_res
 
@@ -317,7 +372,6 @@ def fit_packed(
 
     fused = fuse_standardization(params, s_mean, s_std, c_mean, c_std, tau)
 
-    # 断言融合前后前向数值严格一致
     h_n = params["b1"][None, :] + states_n @ params["w_state"].T
     pre_n = h_n[dec_idx] + params["group_bias"][groups] + cands_n @ params["w_cand"].T
     res_n = np.clip((np.maximum(pre_n, 0.0) @ params["w2"] + params["b2"][0]) * tau, -RESIDUAL_CLAMP, RESIDUAL_CLAMP)
@@ -330,25 +384,25 @@ def fit_packed(
 
 
 def make_game_folds(samples: list[dict[str, Any]], k: int) -> list[tuple[list[int], list[int]]]:
-    seed_to_indices: dict[int, list[int]] = {}
+    game_to_indices: dict[str, list[int]] = defaultdict(list)
     for idx, s in enumerate(samples):
-        seed_to_indices.setdefault(int(s["seed"]), []).append(idx)
+        game_to_indices[str(s["game_key"])].append(idx)
 
-    unique_seeds = sorted(seed_to_indices.keys())
-    if len(unique_seeds) < 2:
-        raise RuntimeError(f"至少需要 2 局不同 seed 才能执行按局分组交叉验证，当前仅 {len(unique_seeds)} 局")
-    actual_k = min(k, len(unique_seeds))
-    fold_seeds: list[list[int]] = [[] for _ in range(actual_k)]
-    for i, sd in enumerate(unique_seeds):
-        fold_seeds[i % actual_k].append(sd)
+    unique_games = sorted(game_to_indices.keys())
+    if len(unique_games) < 2:
+        raise RuntimeError(f"至少需要 2 局不同样本才能执行按局分组交叉验证，当前仅 {len(unique_games)} 局")
+    actual_k = min(k, len(unique_games))
+    fold_games: list[list[str]] = [[] for _ in range(actual_k)]
+    for i, gk in enumerate(unique_games):
+        fold_games[i % actual_k].append(gk)
 
     folds: list[tuple[list[int], list[int]]] = []
     for f in range(actual_k):
-        val_seed_set = set(fold_seeds[f])
+        val_set = set(fold_games[f])
         train_idx: list[int] = []
         val_idx: list[int] = []
         for idx, s in enumerate(samples):
-            if int(s["seed"]) in val_seed_set:
+            if str(s["game_key"]) in val_set:
                 val_idx.append(idx)
             else:
                 train_idx.append(idx)
@@ -405,9 +459,8 @@ def fmt_mat(mat: np.ndarray) -> str:
     return "[\n" + rows + "\n]"
 
 
-def export_toml(weights: dict[str, Any], out_path: Path) -> None:
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    text = (
+def format_toml(weights: dict[str, Any], header: str = "") -> str:
+    body = (
         f"version = {VERSION}\n"
         f"hidden = {HIDDEN}\n"
         f"w_state = {fmt_mat(weights['w_state'])}\n"
@@ -417,12 +470,17 @@ def export_toml(weights: dict[str, Any], out_path: Path) -> None:
         f"w2 = {fmt_vec(weights['w2'])}\n"
         f"b2 = {float(weights['b2']):.6f}\n"
     )
-    out_path.write_text(text, encoding="utf-8")
+    return (header + body) if header else body
+
+
+def export_toml(weights: dict[str, Any], out_path: Path, header: str = "") -> None:
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(format_toml(weights, header=header), encoding="utf-8", newline="\n")
     print(f"已导出蒸馏权重: {out_path}")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="拟合 UAF DistilledPolicy (v4)（带按局 K 折 CV 与 OOF 护栏）")
+    parser = argparse.ArgumentParser(description="拟合 UAF DistilledPolicy (v4)（对齐 umaai-matsuri）")
     parser.add_argument(
         "--input",
         type=Path,
@@ -430,36 +488,32 @@ def main() -> None:
         default=[Path("data/distill_samples.jsonl")],
         help="一个或多个 JSONL 蒸馏样本文件",
     )
+    parser.add_argument(
+        "--target-key",
+        type=str,
+        default="target_ce",
+        choices=["target_ce", "target_mean"],
+        help="拟合目标字段（target_ce = APEX CE 头；target_mean = 低方差均值热启头）",
+    )
     parser.add_argument("--output", type=Path, default=Path("data/distilled_apex.toml"))
     parser.add_argument("--epochs", type=int, default=350)
     parser.add_argument("--lr", type=float, default=1.5e-2)
     parser.add_argument("--res-l2", type=float, default=1e-4)
     parser.add_argument("--folds", type=int, default=5)
-    parser.add_argument(
-        "--tau",
-        type=float,
-        nargs="+",
-        default=None,
-        help="一个或多个温度候选（缺省扫描 [100, 150, 200, 300]）",
-    )
-    parser.add_argument(
-        "--l2",
-        type=float,
-        nargs="+",
-        default=None,
-        help="一个或多个 L2 候选（缺省扫描 [3e-4, 1e-3, 3e-3, 1e-2]）",
-    )
-    parser.add_argument("--min-cand-n", type=int, default=0, help="过滤 sample_n 低于该值的低样本候选（0 表示不过滤）")
+    parser.add_argument("--eval-tau", type=float, default=EVAL_TAU)
+    parser.add_argument("--tau", type=float, nargs="+", default=None)
+    parser.add_argument("--l2", type=float, nargs="+", default=None)
+    parser.add_argument("--min-cand-n", type=int, default=0)
     parser.add_argument("--seed", type=int, default=20261223)
-    parser.add_argument("--force", action="store_true", help="即使未通过 OOF/健康度护栏也强制导出")
-    parser.add_argument("--report-json", type=Path, default=None, help="可选：保存 CV 与权重诊断 JSON")
+    parser.add_argument("--force", action="store_true")
+    parser.add_argument("--report-json", type=Path, default=None)
     args = parser.parse_args()
 
-    samples = load_samples(args.input, min_cand_n=args.min_cand_n)
-    unique_games = len({int(s["seed"]) for s in samples})
+    samples = load_samples(args.input, target_key=args.target_key, min_cand_n=args.min_cand_n)
+    unique_games = len({str(s["game_key"]) for s in samples})
     full_packed = pack_dataset(samples)
     print(
-        f"载入有效决策样本: {len(samples)}（来自 {unique_games} 局，总候选行 {int(full_packed['total_rows'])}）"
+        f"载入有效决策样本: {len(samples)}（来自 {unique_games} 局，总候选行 {int(full_packed['total_rows'])}，target={args.target_key}）"
     )
 
     folds = make_game_folds(samples, args.folds)
@@ -467,28 +521,24 @@ def main() -> None:
         (pack_dataset([samples[i] for i in tr]), pack_dataset([samples[i] for i in va]), va)
         for tr, va in folds
     ]
-    print(f"按局分组 {len(folds)} 折交叉验证（零同局泄漏）")
+    print(f"按局分组 {len(folds)} 折交叉验证（零同局泄漏，eval_tau={args.eval_tau:.0f}）")
 
     taus = args.tau if args.tau is not None else [100.0, 150.0, 200.0, 300.0]
     l2s = args.l2 if args.l2 is not None else [3e-4, 1e-3, 3e-3, 1e-2]
 
-    # 基线（0 残差，纯手写启发式）
     zero_res = np.zeros(int(full_packed["total_rows"]), dtype=np.float64)
-    base_metrics_by_tau = {tau: evaluate_packed(full_packed, zero_res, tau) for tau in taus}
-    ref_base = base_metrics_by_tau[taus[0]]
+    base_m = evaluate_packed(full_packed, zero_res, eval_tau=args.eval_tau)
     print(
-        f"纯手写基线: top1={ref_base['top1_match'] * 100:.2f}%  "
-        f"regret={ref_base['mean_regret']:.2f}"
+        f"纯手写基线: top1={base_m['top1_match'] * 100:.2f}%  "
+        f"regret={base_m['mean_regret']:.2f}  KL={base_m['mean_kl']:.4f}"
     )
 
     grid_results: list[dict[str, Any]] = []
     best_cfg: dict[str, Any] | None = None
 
     for tau in taus:
-        base_m = base_metrics_by_tau[tau]
         for l2 in l2s:
             oof_res = np.zeros(int(full_packed["total_rows"]), dtype=np.float64)
-            # 按决策点写回 OOF 预测残差
             for fold_id, (tr_pack, va_pack, va_indices) in enumerate(fold_packs):
                 fused_f, _ = fit_packed(
                     tr_pack,
@@ -509,10 +559,14 @@ def main() -> None:
                     lo_f = int(full_starts[orig_i])
                     oof_res[lo_f : lo_f + cnt] = va_res[lo_v : lo_v + cnt]
 
-            oof_m = evaluate_packed(full_packed, oof_res, tau)
+            oof_m = evaluate_packed(full_packed, oof_res, eval_tau=args.eval_tau)
             kl_delta = oof_m["mean_kl"] - base_m["mean_kl"]
             regret_delta = oof_m["mean_regret"] - base_m["mean_regret"]
             top1_delta = (oof_m["top1_match"] - base_m["top1_match"]) * 100.0
+            per_deck_kl_ok = all(
+                oof_m["per_deck"][dk]["mean_kl"] < base_m["per_deck"][dk]["mean_kl"]
+                for dk in base_m["per_deck"]
+            )
             row = {
                 "tau": tau,
                 "l2": l2,
@@ -523,18 +577,24 @@ def main() -> None:
                 "regret_delta": regret_delta,
                 "oof_top1": oof_m["top1_match"],
                 "top1_delta_pp": top1_delta,
+                "per_deck_kl_ok": per_deck_kl_ok,
+                "per_deck": oof_m["per_deck"],
             }
             grid_results.append(row)
             print(
                 f"  tau={tau:>5.0f}  l2={l2:<7.1e} | "
                 f"OOF top1={oof_m['top1_match'] * 100:5.2f}% ({top1_delta:+5.2f}pp)  "
                 f"regret={oof_m['mean_regret']:6.2f} ({regret_delta:+6.2f})  "
-                f"KL={oof_m['mean_kl']:.4f} ({kl_delta:+.4f})"
+                f"KL={oof_m['mean_kl']:.4f} ({kl_delta:+.4f}) deck_kl_ok={per_deck_kl_ok}",
+                flush=True,
             )
-            if best_cfg is None or (
-                row["oof_regret"],
-                row["kl_delta"],
-            ) < (best_cfg["oof_regret"], best_cfg["kl_delta"]):
+            # 优先选满足全卡组 KL 护栏且 OOF Regret 最低的配置
+            key_now = (0 if per_deck_kl_ok else 1, row["oof_regret"], row["kl_delta"])
+            if best_cfg is None or key_now < (
+                0 if best_cfg["per_deck_kl_ok"] else 1,
+                best_cfg["oof_regret"],
+                best_cfg["kl_delta"],
+            ):
                 best_cfg = row
 
     assert best_cfg is not None
@@ -544,8 +604,15 @@ def main() -> None:
         f"regret={best_cfg['oof_regret']:.2f} ({best_cfg['regret_delta']:+.2f}), "
         f"KL={best_cfg['oof_kl']:.4f} ({best_cfg['kl_delta']:+.4f})"
     )
+    for dk, dm in best_cfg["per_deck"].items():
+        bm = base_m["per_deck"][dk]
+        print(
+            f"  [deck {dk}] n={dm['n_dec']} "
+            f"top1={dm['top1_match']*100:.2f}% ({(dm['top1_match']-bm['top1_match'])*100:+.2f}pp) "
+            f"regret={dm['mean_regret']:.2f} ({dm['mean_regret']-bm['mean_regret']:+.2f}) "
+            f"KL={dm['mean_kl']:.4f} ({dm['mean_kl']-bm['mean_kl']:+.4f})"
+        )
 
-    # 全量重训并做健康度检查
     fused_full, norm_full = fit_packed(
         full_packed,
         epochs=args.epochs,
@@ -556,7 +623,7 @@ def main() -> None:
         seed=args.seed,
     )
     train_res = predict_residuals_fused(full_packed, fused_full)
-    train_m = evaluate_packed(full_packed, train_res, float(best_cfg["tau"]))
+    train_m = evaluate_packed(full_packed, train_res, eval_tau=args.eval_tau)
     health = inspect_weight_health(fused_full, norm_full)
     print(
         f"全量拟合: top1={train_m['top1_match'] * 100:.2f}%  "
@@ -579,6 +646,12 @@ def main() -> None:
         guardrail_errors.append(
             f"OOF Regret 未优于纯手写基线 (delta={best_cfg['regret_delta']:+.2f})"
         )
+    for dk, dm in best_cfg["per_deck"].items():
+        bm = base_m["per_deck"][dk]
+        if dm["mean_kl"] >= bm["mean_kl"]:
+            guardrail_errors.append(
+                f"卡组 {dk} OOF KL 劣化 ({dm['mean_kl']:.4f} >= base {bm['mean_kl']:.4f})"
+            )
     if health["w_state_norm_z"] <= 1e-4 or health["active_state_rows"] < HIDDEN // 4:
         guardrail_errors.append(
             f"w_state 发生塌缩/状态失明 (norm_z={health['w_state_norm_z']:.6f}, "
@@ -591,8 +664,10 @@ def main() -> None:
 
     if args.report_json is not None:
         report = {
+            "target_key": args.target_key,
             "samples": len(samples),
             "unique_games": unique_games,
+            "base": base_m,
             "best": best_cfg,
             "train": train_m,
             "health": health,
