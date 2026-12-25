@@ -68,8 +68,14 @@ pub(crate) fn cached_event_data() -> Option<&'static CachedEventData> {
     }
     let built = CachedEventData {
         event_dist: data.consts.get_event_distribution(),
-        hint_attr: data.event_prob("hint_attr").unwrap_or(0.167).clamp(0.0, 1.0),
-        extra_train: data.event_prob("extra_train").unwrap_or(0.15).clamp(0.0, 1.0),
+        hint_attr: data
+            .event_prob("hint_attr")
+            .unwrap_or(0.167)
+            .clamp(0.0, 1.0),
+        extra_train: data
+            .event_prob("extra_train")
+            .unwrap_or(0.15)
+            .clamp(0.0, 1.0),
         base_hint_rate: (data.consts.base_hint_rate / 100.0).clamp(0.0, 1.0),
         max_hint_per_card: data.consts.max_hint_per_card,
         hint_event_value,
@@ -315,7 +321,8 @@ impl UafGame {
             2 => {
                 // 第 3 段双选项均给干劲 +1：上选项「回 50 体力」vs 下选项「+45 基础速度」按实时边际分择优
                 let vital_gain = (50.0 * self.uaf.ryoka.vital_bonus).floor() as i32;
-                let eff_vital = vital_gain.min((self.base.uma.max_vital - self.base.uma.vital).max(0));
+                let eff_vital =
+                    vital_gain.min((self.base.uma.max_vital - self.base.uma.vital).max(0));
                 let vital_val = f64::from(eff_vital)
                     * marginal_vital_value(
                         self.base.turn,
@@ -519,9 +526,9 @@ impl UafGame {
             65 => {
                 self.base.uma.add_motivation(1);
                 // S9 后剧本事件：前 4 届运动会均综合优胜（>=12 胜）时发放「決死の覚悟」Lv1 Hint
-                let four_comp_won = self.uaf.win_history[..4].iter().all(|comp| {
-                    comp.iter().flat_map(|c| c.iter()).filter(|&&w| w).count() >= 12
-                });
+                let four_comp_won = self.uaf.win_history[..4]
+                    .iter()
+                    .all(|comp| comp.iter().flat_map(|c| c.iter()).filter(|&&w| w).count() >= 12);
                 if four_comp_won {
                     self.base.uma.total_hints += 1;
                 }

@@ -241,26 +241,27 @@ pub fn search_root_with_trainer(
         let prefilter_k = config.search.coarse_prefilter;
         let coarse_indices: Vec<usize> =
             if prefilter_k > 0 && trainer.has_distilled() && num_actions > prefilter_k {
-            let mut by_policy: Vec<(usize, f64)> = policy_scores.iter().copied().enumerate().collect();
-            by_policy.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-            let keep_pre = prefilter_k.max(config.search.coarse_keep).min(num_actions);
-            let mut pre: Vec<usize> = by_policy
-                .into_iter()
-                .take(keep_pre)
-                .map(|(i, _)| i)
-                .collect();
-            if !pre.contains(&policy_argmax) {
-                if let Some(last) = pre.last_mut() {
-                    *last = policy_argmax;
-                } else {
-                    pre.push(policy_argmax);
+                let mut by_policy: Vec<(usize, f64)> =
+                    policy_scores.iter().copied().enumerate().collect();
+                by_policy.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+                let keep_pre = prefilter_k.max(config.search.coarse_keep).min(num_actions);
+                let mut pre: Vec<usize> = by_policy
+                    .into_iter()
+                    .take(keep_pre)
+                    .map(|(i, _)| i)
+                    .collect();
+                if !pre.contains(&policy_argmax) {
+                    if let Some(last) = pre.last_mut() {
+                        *last = policy_argmax;
+                    } else {
+                        pre.push(policy_argmax);
+                    }
                 }
-            }
-            pre.sort_unstable();
-            pre
-        } else {
-            (0..num_actions).collect()
-        };
+                pre.sort_unstable();
+                pre
+            } else {
+                (0..num_actions).collect()
+            };
         let coarse_actions: Vec<Action> = coarse_indices.iter().map(|&i| actions[i]).collect();
 
         let coarse_cfg = make_engine_search_config(SearchScheme::Ucb, coarse_n, true);
@@ -298,7 +299,8 @@ pub fn search_root_with_trainer(
                 })
                 .unwrap_or_default();
             if coarse_out.terminal_results[local_i].terminal_score.count() > 0 {
-                candidate_means[orig_idx] = coarse_out.terminal_results[local_i].terminal_score.mean();
+                candidate_means[orig_idx] =
+                    coarse_out.terminal_results[local_i].terminal_score.mean();
             } else if !raw_vec.is_empty() {
                 candidate_means[orig_idx] = raw_vec.iter().sum::<f64>() / raw_vec.len() as f64;
             }

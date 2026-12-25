@@ -117,7 +117,8 @@ impl DistilledPolicy {
 
     /// 从 TOML 文本解析并严格校验维度
     pub fn parse_toml(text: &str) -> Result<Self> {
-        let raw: RawDistilledPolicy = toml::from_str(text).context("解析 distilled_apex.toml 失败")?;
+        let raw: RawDistilledPolicy =
+            toml::from_str(text).context("解析 distilled_apex.toml 失败")?;
         ensure!(
             raw.version == DISTILLED_VERSION,
             "[distilled] 版本应为 {DISTILLED_VERSION}，实得 {}",
@@ -128,9 +129,12 @@ impl DistilledPolicy {
             "[distilled] hidden 应为 {DISTILLED_HIDDEN_DIM}，实得 {}",
             raw.hidden
         );
-        let w_state = parse_matrix::<DISTILLED_HIDDEN_DIM, DISTILLED_STATE_DIM>(&raw.w_state, "w_state")?;
-        let w_cand = parse_matrix::<DISTILLED_HIDDEN_DIM, DISTILLED_CAND_DIM>(&raw.w_cand, "w_cand")?;
-        let group_bias = parse_matrix::<DISTILLED_GROUPS, DISTILLED_HIDDEN_DIM>(&raw.group_bias, "group_bias")?;
+        let w_state =
+            parse_matrix::<DISTILLED_HIDDEN_DIM, DISTILLED_STATE_DIM>(&raw.w_state, "w_state")?;
+        let w_cand =
+            parse_matrix::<DISTILLED_HIDDEN_DIM, DISTILLED_CAND_DIM>(&raw.w_cand, "w_cand")?;
+        let group_bias =
+            parse_matrix::<DISTILLED_GROUPS, DISTILLED_HIDDEN_DIM>(&raw.group_bias, "group_bias")?;
         let b1 = parse_vec::<DISTILLED_HIDDEN_DIM>(&raw.b1, "b1")?;
         let w2 = parse_vec::<DISTILLED_HIDDEN_DIM>(&raw.w2, "w2")?;
         Ok(Self {
@@ -148,8 +152,8 @@ impl DistilledPolicy {
         let path = path.as_ref();
         let text = std::fs::read_to_string(path)
             .with_context(|| format!("读取蒸馏权重失败: {}", path.display()))?;
-        let policy = Self::parse_toml(&text)
-            .with_context(|| format!("蒸馏权重来源: {}", path.display()))?;
+        let policy =
+            Self::parse_toml(&text).with_context(|| format!("蒸馏权重来源: {}", path.display()))?;
         Ok(Arc::new(policy))
     }
 
@@ -165,7 +169,10 @@ impl DistilledPolicy {
     /// 预计算局面隐藏层贡献 `h_state = b1 + W_state * state`（每决策点调用 1 次）
     #[inline]
     #[must_use]
-    pub fn precompute_state(&self, state: &[f32; DISTILLED_STATE_DIM]) -> [f32; DISTILLED_HIDDEN_DIM] {
+    pub fn precompute_state(
+        &self,
+        state: &[f32; DISTILLED_STATE_DIM],
+    ) -> [f32; DISTILLED_HIDDEN_DIM] {
         let mut h = self.b1;
         for (i, &x) in state.iter().enumerate() {
             if x == 0.0 {
@@ -258,7 +265,11 @@ pub fn extract_state_features(game: &UafGame) -> [f32; DISTILLED_STATE_DIM] {
     }
 
     f[18] = f32::from(game.uaf.xiangtan_remain) / 3.0;
-    f[19] = if game.uaf.last_turn_not_train { 1.0 } else { 0.0 };
+    f[19] = if game.uaf.last_turn_not_train {
+        1.0
+    } else {
+        0.0
+    };
     f[20] = if UafState::is_xiahesu(turn) { 1.0 } else { 0.0 };
     f[21] = f32::from(game.uaf.ryoka.stage) / 2.0;
     f[22] = f32::from(game.uaf.ryoka.outgoing_used) / 5.0;
@@ -323,7 +334,10 @@ pub fn extract_cand_features(
                         3 => 30,
                         _ => 39,
                     };
-                    ((f64::from(base_v) * game.uaf.ryoka.vital_bonus).floor() as i32, 1.0_f32)
+                    (
+                        (f64::from(base_v) * game.uaf.ryoka.vital_bonus).floor() as i32,
+                        1.0_f32,
+                    )
                 } else {
                     (5, 1.5_f32)
                 }
@@ -573,9 +587,15 @@ mod tests {
         assert_eq!(policy.score_candidate(&h, &cand, 0), 0.0);
 
         policy.b2 = 9999.0;
-        assert_eq!(policy.score_candidate(&h, &cand, 0), DISTILLED_RESIDUAL_CLAMP);
+        assert_eq!(
+            policy.score_candidate(&h, &cand, 0),
+            DISTILLED_RESIDUAL_CLAMP
+        );
         policy.b2 = -9999.0;
-        assert_eq!(policy.score_candidate(&h, &cand, 0), -DISTILLED_RESIDUAL_CLAMP);
+        assert_eq!(
+            policy.score_candidate(&h, &cand, 0),
+            -DISTILLED_RESIDUAL_CLAMP
+        );
     }
 
     #[test]

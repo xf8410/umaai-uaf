@@ -301,7 +301,11 @@ impl UafGame {
         }
 
         let mut uma_mul = [1.0f64; 6];
-        for (slot, &bonus) in uma_mul.iter_mut().take(5).zip(&self.base.uma.five_status_bonus) {
+        for (slot, &bonus) in uma_mul
+            .iter_mut()
+            .take(5)
+            .zip(&self.base.uma.five_status_bonus)
+        {
             *slot = 1.0 + 0.01 * f64::from(bonus);
         }
 

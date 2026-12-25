@@ -72,9 +72,11 @@ impl UafGame {
         race_grades: &[i32],
         data: Arc<UafData>,
     ) -> Result<Self> {
-        let skill_pool_prior = data
-            .skill_pool()
-            .build_deck_prior(uma_id, deck_ids, &crate::config::SkillEvalConfig::default());
+        let skill_pool_prior = data.skill_pool().build_deck_prior(
+            uma_id,
+            deck_ids,
+            &crate::config::SkillEvalConfig::default(),
+        );
         let uaf = UafState {
             is_link_uma: data.is_link_chara(uma_id),
             skill_pool_prior,
@@ -149,7 +151,12 @@ impl UafGame {
     }
 
     /// 训练结算（委托给 [`train`]）
-    pub(crate) fn do_train(&mut self, train: usize, xiangtan: Xiangtan, rng: &mut impl Rng) -> Result<()> {
+    pub(crate) fn do_train(
+        &mut self,
+        train: usize,
+        xiangtan: Xiangtan,
+        rng: &mut impl Rng,
+    ) -> Result<()> {
         self.execute_train(train, xiangtan, rng)
     }
 
@@ -303,5 +310,11 @@ impl UafGame {
 
 /// 从引擎配置与剧本资产装配一局 UAF 局面
 pub fn build_game(cfg: &Config, data: Arc<UafData>) -> Result<UafGame> {
-    UafGame::newgame(cfg.sim.uma, &cfg.sim.cards, cfg.inherit(), cfg.race_grades()?, data)
+    UafGame::newgame(
+        cfg.sim.uma,
+        &cfg.sim.cards,
+        cfg.inherit(),
+        cfg.race_grades()?,
+        data,
+    )
 }

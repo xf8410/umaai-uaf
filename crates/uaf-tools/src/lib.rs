@@ -53,13 +53,17 @@ pub fn parse_deck_presets(spec: &str) -> Result<Vec<DeckPreset>> {
             .iter()
             .copied()
             .find(|p| p.name == token)
-            .ok_or_else(|| anyhow!("未知卡组预设: {token:?}（可选: 21101, 21011, 21110, 20111, all）"))?;
+            .ok_or_else(|| {
+                anyhow!("未知卡组预设: {token:?}（可选: 21101, 21011, 21110, 20111, all）")
+            })?;
         if !out.contains(&preset) {
             out.push(preset);
         }
     }
     if out.is_empty() {
-        return Err(anyhow!("--decks 不能为空（可选: 21101, 21011, 21110, 20111, all）"));
+        return Err(anyhow!(
+            "--decks 不能为空（可选: 21101, 21011, 21110, 20111, all）"
+        ));
     }
     Ok(out)
 }

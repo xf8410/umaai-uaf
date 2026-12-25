@@ -103,11 +103,15 @@ fn main() -> Result<()> {
             }
             "--policy" => {
                 policy_path = Some(std::path::PathBuf::from(
-                    args.next().ok_or_else(|| anyhow!("--policy 需要权重文件路径"))?,
+                    args.next()
+                        .ok_or_else(|| anyhow!("--policy 需要权重文件路径"))?,
                 ));
             }
             "--decks" => {
-                decks_spec = Some(args.next().ok_or_else(|| anyhow!("--decks 需要预设列表或 all"))?);
+                decks_spec = Some(
+                    args.next()
+                        .ok_or_else(|| anyhow!("--decks 需要预设列表或 all"))?,
+                );
             }
             other => return Err(anyhow!("未知参数: {other}")),
         }
@@ -117,7 +121,9 @@ fn main() -> Result<()> {
     let cfg = Config::load_with_overlay_file(DATA_ROOT, ".")?;
     let data = Arc::new(UafData::load(DATA_ROOT)?);
     let mut uaf_cfg = UafConfig::load_with_overlay_file(DATA_ROOT, ".")?;
-    if let Some(n) = search_n { uaf_cfg.search.search_n = n; }
+    if let Some(n) = search_n {
+        uaf_cfg.search.search_n = n;
+    }
     if no_distilled {
         uaf_cfg.trainer.use_distilled = false;
     }
@@ -147,7 +153,9 @@ fn main() -> Result<()> {
         let policy = DistilledPolicy::load_optional(DATA_ROOT)?
             .ok_or_else(|| anyhow!("use_distilled=true 但 data/distilled_apex.toml 缺失"))?;
         if policy.state_path_is_dead() {
-            return Err(anyhow!("distilled_apex.toml 状态通路 w_state 全零，权重退化，拒绝启用"));
+            return Err(anyhow!(
+                "distilled_apex.toml 状态通路 w_state 全零，权重退化，拒绝启用"
+            ));
         }
         Some(policy)
     } else {
@@ -161,8 +169,14 @@ fn main() -> Result<()> {
         for preset in presets {
             let mut deck_cfg = cfg.clone();
             deck_cfg.sim.cards = preset.cards.to_vec();
-            let (summary, _) =
-                run_batch_with_distilled(&deck_cfg, data.clone(), &uaf_cfg, distilled.clone(), games, seed)?;
+            let (summary, _) = run_batch_with_distilled(
+                &deck_cfg,
+                data.clone(),
+                &uaf_cfg,
+                distilled.clone(),
+                games,
+                seed,
+            )?;
             eprintln!(
                 "[bench:{}] games={} mean={:.1} pt={:.1} hint={:.1} stdev={:.1} p50={:.1} p90={:.1} p95={:.1} max={:.1} apex_ce={:.1} ess={:.1} ({:.1}%) all_win={:.2}% avg_lv={:.1}",
                 preset.name,
@@ -207,7 +221,10 @@ fn main() -> Result<()> {
             summary.all_win_rate * 100.0,
             summary.avg_total_level,
         );
-        println!("{}", serde_json::to_string_pretty(&summary.rounded_for_display())?);
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&summary.rounded_for_display())?
+        );
     }
     Ok(())
 }

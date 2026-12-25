@@ -181,9 +181,13 @@ fn run_search(args: Vec<String>) -> Result<()> {
     Data::init(DATA_ROOT)?;
     let cfg = Config::load_with_overlay_file(DATA_ROOT, ".").context("载入配置失败")?;
     let data = Arc::new(UafData::load(DATA_ROOT).context("载入剧本数据失败")?);
-    let mut uaf_cfg = UafConfig::load_with_overlay_file(DATA_ROOT, ".").context("载入剧本配置失败")?;
-    if let Some(n) = search_n { uaf_cfg.search.search_n = n; }
-    let trainer = UafTrainer::load_from_data_dir(uaf_cfg.clone(), DATA_ROOT).context("载入训练员失败")?;
+    let mut uaf_cfg =
+        UafConfig::load_with_overlay_file(DATA_ROOT, ".").context("载入剧本配置失败")?;
+    if let Some(n) = search_n {
+        uaf_cfg.search.search_n = n;
+    }
+    let trainer =
+        UafTrainer::load_from_data_dir(uaf_cfg.clone(), DATA_ROOT).context("载入训练员失败")?;
     let mut game = build_game(&cfg, data)?;
     game.set_rule_master(seed);
     let mut begin_rng = StdRng::seed_from_u64(seed);

@@ -41,7 +41,8 @@ impl TurnEvalContext {
             stat_sum += w;
         }
         let avg_stat_weight = stat_sum / 5.0;
-        let pt_w = skill_eval::marginal_pt_weight_for_game(game, &config.skill_eval) * weights.pt_scale;
+        let pt_w =
+            skill_eval::marginal_pt_weight_for_game(game, &config.skill_eval) * weights.pt_scale;
         let comp = next_competition_info(game);
         let until_reset = turns_until_xiangtan_reset(game);
         let xt_unit_cost = if until_reset <= 1 {
@@ -638,7 +639,8 @@ pub(crate) fn evaluate_training_action_fast(
             } else {
                 1.25
             };
-            level_score += f64::from(gap_closed) * 14.0 * urgency * weights.competition_urgency_scale;
+            level_score +=
+                f64::from(gap_closed) * 14.0 * urgency * weights.competition_urgency_scale;
             if next_lv >= req {
                 level_score += 45.0 * urgency * weights.competition_urgency_scale;
             }
@@ -785,8 +787,7 @@ pub(crate) fn evaluate_non_train_action_fast(
             let vital_cost = 15.0
                 * marginal_vital_value(turn, (uma.vital - 8).max(0), uma.max_vital)
                 * weights.vital_cost_scale;
-            stat_total * ctx.avg_stat_weight * weights.status_scale + pt * pt_w
-                + mot_value(1) * 0.1
+            stat_total * ctx.avg_stat_weight * weights.status_scale + pt * pt_w + mot_value(1) * 0.1
                 - vital_cost
                 + charge_bonus
                 - 45.0

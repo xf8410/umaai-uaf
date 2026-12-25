@@ -14,7 +14,8 @@ use rand::rngs::StdRng;
 use serde::Serialize;
 use uaf_core::game::{Action, Color, Stage, TrainingPreview};
 use uaf_core::heads::distilled_head::{
-    DISTILLED_CAND_DIM, DISTILLED_STATE_DIM, action_group, extract_cand_features, extract_state_features,
+    DISTILLED_CAND_DIM, DISTILLED_STATE_DIM, action_group, extract_cand_features,
+    extract_state_features,
 };
 use uaf_core::search::search_root_with_trainer;
 use uaf_core::{UafConfig, UafData, UafTrainer, build_game, value};
@@ -89,11 +90,15 @@ fn main() -> Result<()> {
             }
             "--policy" => {
                 policy_path = Some(PathBuf::from(
-                    args.next().ok_or_else(|| anyhow!("--policy 需要权重文件路径"))?,
+                    args.next()
+                        .ok_or_else(|| anyhow!("--policy 需要权重文件路径"))?,
                 ));
             }
             "--decks" => {
-                decks_spec = Some(args.next().ok_or_else(|| anyhow!("--decks 需要预设列表或 all"))?);
+                decks_spec = Some(
+                    args.next()
+                        .ok_or_else(|| anyhow!("--decks 需要预设列表或 all"))?,
+                );
             }
             other => return Err(anyhow!("未知参数: {other}")),
         }
@@ -119,7 +124,8 @@ fn main() -> Result<()> {
     {
         std::fs::create_dir_all(parent)?;
     }
-    let file = File::create(&out_path).with_context(|| format!("创建输出文件失败: {}", out_path.display()))?;
+    let file = File::create(&out_path)
+        .with_context(|| format!("创建输出文件失败: {}", out_path.display()))?;
     let mut writer = BufWriter::new(file);
     let presets = match decks_spec {
         Some(ref spec) => uaf_tools::parse_deck_presets(spec)?,
@@ -127,7 +133,11 @@ fn main() -> Result<()> {
     };
     if !presets.is_empty() {
         let names: Vec<&str> = presets.iter().map(|p| p.name).collect();
-        eprintln!("[distill] multi-deck mode: {} (total games={})", names.join(","), games);
+        eprintln!(
+            "[distill] multi-deck mode: {} (total games={})",
+            names.join(","),
+            games
+        );
     }
 
     let mut total_samples: usize = 0;
@@ -154,7 +164,8 @@ fn main() -> Result<()> {
                     let turn_seed = game_seed
                         .wrapping_mul(0x9E37_79B9_7F4A_7C15)
                         .wrapping_add(game.turn() as u64);
-                    let out = search_root_with_trainer(&game, &uaf_cfg, &rollout_trainer, turn_seed)?;
+                    let out =
+                        search_root_with_trainer(&game, &uaf_cfg, &rollout_trainer, turn_seed)?;
                     if out.ess_warning {
                         ess_warnings += 1;
                     }
@@ -176,7 +187,8 @@ fn main() -> Result<()> {
 
                     for (idx, &action) in actions.iter().enumerate() {
                         let sample_n = out.candidate_n[idx];
-                        if filter_coarse && !out.fine_indices.contains(&idx) && idx != out.best_idx {
+                        if filter_coarse && !out.fine_indices.contains(&idx) && idx != out.best_idx
+                        {
                             continue;
                         }
                         if idx == out.best_idx {
@@ -185,8 +197,9 @@ fn main() -> Result<()> {
                         let (colors, preview_opt) = match action {
                             Action::Train { xiangtan, .. } => {
                                 let xt_idx = xiangtan as usize;
-                                let c = *cached_colors[xt_idx]
-                                    .get_or_insert_with(|| xiangtan.apply_to_colors(game.uaf.training_color));
+                                let c = *cached_colors[xt_idx].get_or_insert_with(|| {
+                                    xiangtan.apply_to_colors(game.uaf.training_color)
+                                });
                                 let p = cached_previews[xt_idx]
                                     .get_or_insert_with(|| game.preview_training_with_colors(c));
                                 (c, Some(&*p))

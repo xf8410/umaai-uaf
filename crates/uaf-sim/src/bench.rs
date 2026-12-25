@@ -218,7 +218,11 @@ pub fn summarize(records: &[GameRunRecord], uaf_cfg: &UafConfig) -> BenchSummary
     let scores: Vec<f64> = records.iter().map(|r| r.score).collect();
     let mean = scores.iter().sum::<f64>() / n as f64;
     let pt_mean = records.iter().map(|r| f64::from(r.skill_pt)).sum::<f64>() / n as f64;
-    let hint_mean = records.iter().map(|r| f64::from(r.total_hints)).sum::<f64>() / n as f64;
+    let hint_mean = records
+        .iter()
+        .map(|r| f64::from(r.total_hints))
+        .sum::<f64>()
+        / n as f64;
     let var = if n > 1 {
         scores.iter().map(|&s| (s - mean) * (s - mean)).sum::<f64>() / (n - 1) as f64
     } else {

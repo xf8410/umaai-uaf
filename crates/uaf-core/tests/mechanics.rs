@@ -420,7 +420,10 @@ fn turn_65_kesshi_hint_requires_four_comp_wins_and_no_virtual_pt() -> Result<()>
     let mut rng = StdRng::seed_from_u64(65);
     game_miss.run_stage(&RandomTrainer, &mut rng)?;
     assert_eq!(game_miss.base.uma.motivation, 4);
-    assert_eq!(game_miss.base.uma.skill_pt, 100, "turn=65 不应发旧版虚拟 +5 PT");
+    assert_eq!(
+        game_miss.base.uma.skill_pt, 100,
+        "turn=65 不应发旧版虚拟 +5 PT"
+    );
     assert_eq!(
         game_miss.base.uma.total_hints, 0,
         "前 4 届未全综合优胜不应发放決死の覚悟 Hint"
@@ -461,7 +464,10 @@ fn restore_does_not_zero_out_noncard_friendship_from_status_persons() -> Result<
     };
     let data = Arc::new(UafData::load(testing::data_dir())?);
     // 验证 data/cardSkillPool.json 已被自动加载且包含 UAF 固定技能
-    assert!(!data.skill_pool().is_empty(), "仓库 data/cardSkillPool.json 应已加载");
+    assert!(
+        !data.skill_pool().is_empty(),
+        "仓库 data/cardSkillPool.json 应已加载"
+    );
 
     // 9 人头数组里槽 6（理事长）=65、槽 7（记者）=70，而顶层 friendship_noncard_* 为 0
     let frame = r#"{
@@ -575,8 +581,14 @@ fn accompaniment_yayoi_reporter_and_noncard_ryoka_grant_real_bonus_and_friendshi
         &mut decision,
     )?;
 
-    assert_eq!(game.base.uma.five_status[0], expected_spd, "记者陪同应加对应训练属性");
-    assert_eq!(game.base.uma.skill_pt, expected_pt, "理事长与编成外凉花陪同应加真实 PT");
+    assert_eq!(
+        game.base.uma.five_status[0], expected_spd,
+        "记者陪同应加对应训练属性"
+    );
+    assert_eq!(
+        game.base.uma.skill_pt, expected_pt,
+        "理事长与编成外凉花陪同应加真实 PT"
+    );
     assert_eq!(game.persons[0].friendship, 67);
     assert_eq!(game.persons[1].friendship, 89);
     assert_eq!(game.persons[2].friendship, 27);
@@ -603,7 +615,13 @@ fn hint_strictly_separates_skill_hints_from_real_pt() -> Result<()> {
         game.base.uma.skill_pt = 0;
         game.base.uma.total_hints = 0;
         game.base.uma.five_status = [200; 5];
-        game.uaf.training_color = [Color::Blue, Color::Red, Color::Yellow, Color::Red, Color::Yellow];
+        game.uaf.training_color = [
+            Color::Blue,
+            Color::Red,
+            Color::Yellow,
+            Color::Red,
+            Color::Yellow,
+        ];
         game.persons[0].is_hint = true;
         game.base.distribution = vec![vec![0], vec![], vec![], vec![], vec![]];
         game.set_rule_master(seed);
@@ -626,7 +644,10 @@ fn hint_strictly_separates_skill_hints_from_real_pt() -> Result<()> {
             saw_attr_hint = true;
         }
     }
-    assert!(saw_skill_hint && saw_attr_hint, "40 局内应同时覆盖技能 Hint 与真实属性 Hint 分支");
+    assert!(
+        saw_skill_hint && saw_attr_hint,
+        "40 局内应同时覆盖技能 Hint 与真实属性 Hint 分支"
+    );
     Ok(())
 }
 
@@ -644,10 +665,8 @@ fn game_score_parts_uses_concave_skill_eval_not_legacy_total_pt() -> Result<()> 
     game.base.uma.total_hints = 120;
 
     let parts = game.score_parts()?;
-    let terminal = uaf_core::skill_eval::terminal_score(
-        &game,
-        &uaf_core::config::SkillEvalConfig::default(),
-    )?;
+    let terminal =
+        uaf_core::skill_eval::terminal_score(&game, &uaf_core::config::SkillEvalConfig::default())?;
     assert!(
         (f64::from(parts.total()) - terminal).abs() <= 1.0,
         "Game::score_parts 应与 skill_eval::terminal_score 一致（parts={}, terminal={}）",
@@ -733,14 +752,23 @@ fn ryoka_newyear_fires_on_turn_24_and_inherit_grants_white_factor_hints() -> Res
     game.stage = Stage::End;
     game.set_rule_master(23);
     game.run_stage(&RandomTrainer, &mut rng)?;
-    assert_eq!(game.base.uma.max_vital, 100, "turn=23 End 不应提前触发凉花 C 新年");
+    assert_eq!(
+        game.base.uma.max_vital, 100,
+        "turn=23 End 不应提前触发凉花 C 新年"
+    );
 
     game.base.turn = 24;
     game.stage = Stage::Begin;
     game.set_rule_master(24);
     game.run_stage(&RandomTrainer, &mut rng)?;
-    assert_eq!(game.base.uma.max_vital, 104, "turn=24 Begin 应触发凉花 C 新年");
-    assert!(game.base.uma.total_hints >= 13, "凉花 C 新年应给 3 级末脚 Hint");
+    assert_eq!(
+        game.base.uma.max_vital, 104,
+        "turn=24 Begin 应触发凉花 C 新年"
+    );
+    assert!(
+        game.base.uma.total_hints >= 13,
+        "凉花 C 新年应给 3 级末脚 Hint"
+    );
 
     // 继承回合 turn=29 应同步给白因子折扣 Hint
     let hints_before_inherit = game.base.uma.total_hints;
@@ -780,11 +808,23 @@ fn extra_train_triggers_after_non_xiahesu_training() -> Result<()> {
         g_hi.base.uma.vital = 80;
         g_hi.base.uma.five_status = [200; 5];
         g_hi.base.distribution = vec![vec![]; 5];
-        g_hi.uaf.training_color = [Color::Blue, Color::Red, Color::Yellow, Color::Red, Color::Yellow];
+        g_hi.uaf.training_color = [
+            Color::Blue,
+            Color::Red,
+            Color::Yellow,
+            Color::Red,
+            Color::Yellow,
+        ];
         g_hi.set_rule_master(seed);
         let expected_spd = 200 + g_hi.preview_training().train_value[0][0];
         let mut d = StdRng::seed_from_u64(seed);
-        g_hi.apply_root_action(&Action::Train { train: 0, xiangtan: Xiangtan::None }, &mut d)?;
+        g_hi.apply_root_action(
+            &Action::Train {
+                train: 0,
+                xiangtan: Xiangtan::None,
+            },
+            &mut d,
+        )?;
         if g_hi.base.uma.five_status[0] == expected_spd + 5 {
             saw_high_vital_extra = true;
         }
@@ -795,15 +835,30 @@ fn extra_train_triggers_after_non_xiahesu_training() -> Result<()> {
         g_lo.stage = Stage::Train;
         g_lo.base.uma.vital = 65;
         g_lo.base.distribution = vec![vec![]; 5];
-        g_lo.uaf.training_color = [Color::Blue, Color::Red, Color::Yellow, Color::Red, Color::Yellow];
+        g_lo.uaf.training_color = [
+            Color::Blue,
+            Color::Red,
+            Color::Yellow,
+            Color::Red,
+            Color::Yellow,
+        ];
         g_lo.set_rule_master(seed);
         let expected_vital = 65 + g_lo.preview_training().vital_change[0];
-        g_lo.apply_root_action(&Action::Train { train: 0, xiangtan: Xiangtan::None }, &mut d)?;
+        g_lo.apply_root_action(
+            &Action::Train {
+                train: 0,
+                xiangtan: Xiangtan::None,
+            },
+            &mut d,
+        )?;
         if g_lo.base.uma.vital == expected_vital + 5 {
             saw_low_vital_heal = true;
         }
     }
-    assert!(saw_high_vital_extra, "高体力训练后应可触发上项加练 (+5 属性)");
+    assert!(
+        saw_high_vital_extra,
+        "高体力训练后应可触发上项加练 (+5 属性)"
+    );
     assert!(saw_low_vital_heal, "低体力训练后应可触发下项加练 (+5 体力)");
     Ok(())
 }

@@ -82,20 +82,12 @@ fn next_unit_f64(rng: &mut StdRng) -> f64 {
 }
 
 impl Trainer<UafGame> for StochasticRolloutTrainer {
-    fn select_action(
-        &self,
-        game: &UafGame,
-        actions: &[Action],
-        rng: &mut StdRng,
-    ) -> Result<usize> {
+    fn select_action(&self, game: &UafGame, actions: &[Action], rng: &mut StdRng) -> Result<usize> {
         if actions.len() < 2 {
             return self.hand.select_action(game, actions, rng);
         }
         let (state, base_scores, cand_feats) = self.hand.extract_turn_features(game, actions);
-        let h_state = self
-            .policy
-            .as_deref()
-            .map(|p| p.precompute_state(&state));
+        let h_state = self.policy.as_deref().map(|p| p.precompute_state(&state));
 
         let mut action_indices = Vec::with_capacity(actions.len());
         let mut logits = Vec::with_capacity(actions.len());
@@ -191,8 +183,8 @@ fn write_rlsamp(path: &Path, temp: f64, games: &[SampleGame]) -> Result<(u64, u6
         std::fs::create_dir_all(parent)
             .with_context(|| format!("创建输出目录失败: {}", parent.display()))?;
     }
-    let file = File::create(path)
-        .with_context(|| format!("创建 .rlsamp 文件失败: {}", path.display()))?;
+    let file =
+        File::create(path).with_context(|| format!("创建 .rlsamp 文件失败: {}", path.display()))?;
     let mut out = BufWriter::with_capacity(1 << 20, file);
 
     let n_games = games.len() as u64;
@@ -202,8 +194,14 @@ fn write_rlsamp(path: &Path, temp: f64, games: &[SampleGame]) -> Result<(u64, u6
         .flat_map(|g| g.decisions.iter())
         .map(|d| d.cands.len() as u64)
         .sum();
-    ensure!(n_games <= u64::from(u32::MAX), "局数超出 u32 索引上限: {n_games}");
-    ensure!(n_rows <= u64::from(u32::MAX), "候选总行数超出 u32 索引上限: {n_rows}");
+    ensure!(
+        n_games <= u64::from(u32::MAX),
+        "局数超出 u32 索引上限: {n_games}"
+    );
+    ensure!(
+        n_rows <= u64::from(u32::MAX),
+        "候选总行数超出 u32 索引上限: {n_rows}"
+    );
 
     // Header (48 bytes)
     out.write_all(RLSAMP_MAGIC)?;
@@ -301,7 +299,8 @@ fn main() -> Result<()> {
             }
             "--policy" => {
                 policy_path = Some(PathBuf::from(
-                    args.next().ok_or_else(|| anyhow!("--policy 需要权重文件路径"))?,
+                    args.next()
+                        .ok_or_else(|| anyhow!("--policy 需要权重文件路径"))?,
                 ));
             }
             "--no-distilled" => {
@@ -365,8 +364,7 @@ fn main() -> Result<()> {
                         game.set_rule_master(game_seed);
                         let trainer =
                             StochasticRolloutTrainer::new(uaf_cfg.clone(), policy.clone(), temp);
-                        let mut decision =
-                            StdRng::seed_from_u64(game_seed ^ 0xA5A5_5A5A_1234_5678);
+                        let mut decision = StdRng::seed_from_u64(game_seed ^ 0xA5A5_5A5A_1234_5678);
                         loop {
                             game.run_stage(&trainer, &mut decision)?;
                             if !game.next() {
