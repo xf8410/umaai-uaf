@@ -20,8 +20,10 @@ pub struct GameRunRecord {
     pub seed: u64,
     /// 终局评分（与搜索目标一致的 `skill_eval::terminal_score` 口径）
     pub score: f64,
-    /// 原始线性 PT 终局评分（`uma.calc_score()`，仅用于对照）
-    pub raw_score: f64,
+    /// 终局纯真实技能点（`uma.skill_pt`，不含 Hint 虚拟折算）
+    pub skill_pt: i32,
+    /// 终局累计技能折扣等级（`uma.total_hints`）
+    pub total_hints: i32,
     /// 15 项竞技总等级
     pub total_level: u16,
     /// 5 届运动会是否全 15 胜
@@ -35,8 +37,10 @@ pub struct BenchSummary {
     pub games: usize,
     /// 终局评估分算术均值（与搜索口径一致）
     pub mean: f64,
-    /// 原始线性 PT 终局分算术均值（仅用于对照）
-    pub raw_mean: f64,
+    /// 终局纯真实技能点均值（`uma.skill_pt`）
+    pub pt_mean: f64,
+    /// 终局累计技能折扣等级均值（`uma.total_hints`）
+    pub hint_mean: f64,
     /// 样本标准差
     pub stdev: f64,
     /// 中位数（P50）
@@ -68,7 +72,8 @@ impl BenchSummary {
         Self {
             games: self.games,
             mean: r1(self.mean),
-            raw_mean: r1(self.raw_mean),
+            pt_mean: r1(self.pt_mean),
+            hint_mean: r1(self.hint_mean),
             stdev: r1(self.stdev),
             p50: r1(self.p50),
             p90: r1(self.p90),
@@ -100,7 +105,7 @@ pub struct PairedDiff {
     pub win_rate: f64,
 }
 
-/// 跑完单局 78 回合 UAF 并返回终局记录（统一使用 `skill_eval::terminal_score` 作为主评估分，同时保留 `raw_score` 对照）
+/// 跑完单局 78 回合 UAF 并返回终局记录（统一使用 `skill_eval::terminal_score` 与纯真实 `skill_pt` / `total_hints`）
 pub fn run_one_game<T: Trainer<UafGame>>(
     cfg: &Config,
     data: Arc<UafData>,
@@ -117,14 +122,16 @@ pub fn run_one_game<T: Trainer<UafGame>>(
             break;
         }
     }
-    let raw_score = f64::from(game.uma().calc_score()?);
     let score = skill_eval::terminal_score(&game, skill_eval_cfg)?;
+    let skill_pt = game.uma().skill_pt;
+    let total_hints = game.uma().total_hints;
     let view = game.view();
     let all_win = !view.have_lose && view.color_win_count == [25, 25, 25];
     Ok(GameRunRecord {
         seed,
         score,
-        raw_score,
+        skill_pt,
+        total_hints,
         total_level: game.uaf.total_level(),
         all_win,
     })
@@ -194,7 +201,8 @@ pub fn summarize(records: &[GameRunRecord], uaf_cfg: &UafConfig) -> BenchSummary
         return BenchSummary {
             games: 0,
             mean: 0.0,
-            raw_mean: 0.0,
+            pt_mean: 0.0,
+            hint_mean: 0.0,
             stdev: 0.0,
             p50: 0.0,
             p90: 0.0,
@@ -209,7 +217,8 @@ pub fn summarize(records: &[GameRunRecord], uaf_cfg: &UafConfig) -> BenchSummary
     }
     let scores: Vec<f64> = records.iter().map(|r| r.score).collect();
     let mean = scores.iter().sum::<f64>() / n as f64;
-    let raw_mean = records.iter().map(|r| r.raw_score).sum::<f64>() / n as f64;
+    let pt_mean = records.iter().map(|r| f64::from(r.skill_pt)).sum::<f64>() / n as f64;
+    let hint_mean = records.iter().map(|r| f64::from(r.total_hints)).sum::<f64>() / n as f64;
     let var = if n > 1 {
         scores.iter().map(|&s| (s - mean) * (s - mean)).sum::<f64>() / (n - 1) as f64
     } else {
@@ -234,7 +243,8 @@ pub fn summarize(records: &[GameRunRecord], uaf_cfg: &UafConfig) -> BenchSummary
     BenchSummary {
         games: n,
         mean,
-        raw_mean,
+        pt_mean,
+        hint_mean,
         stdev: var.sqrt(),
         p50: quantile(0.50),
         p90: quantile(0.90),

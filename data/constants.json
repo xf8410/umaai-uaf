@@ -1,6 +1,6 @@
 {
   "five_status_limit_base": [
-    3100,2400,2200,2200,2400
+    2200,1800,1800,1800,1400
   ],
   "pt_score_rate": 2.0,
   "hint_pt_rate": 6.5,
@@ -24,7 +24,7 @@
     "friend_unlock_high": 0.25,
     "doll": 0.33,
     "extra_train": 0.15,
-    "hint_attr": 0.25,
+    "hint_attr": 0.167,
     "qiezhe_normal": 0.05,
     "default_success_event": 0.4
   },

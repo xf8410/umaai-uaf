@@ -1,17 +1,255 @@
-//! UAF 凉花事件、固定赛程/继承/抽奖/终局事件与回合末随机事件
+//! UAF 凉花事件、固定赛程/继承/抽奖/终局事件、缓存事件表与回合末随机事件
+
+use std::sync::OnceLock;
 
 use anyhow::{Result, ensure};
 use rand::Rng;
-use umasim::game::PersonType;
+use rand::rngs::StdRng;
+use rand::seq::IndexedRandom;
+use umaai_core::gamedata::{EventData, TriggerType};
+use umasim::game::{Game, PersonType, Trainer, sample_bucket};
 
-use super::{RyokaKind, UafGame};
+use super::train::HINT_EFFICIENCY;
+use super::{RyokaKind, UafGame, UafState};
+use crate::config::SkillEvalConfig;
+use crate::value::{marginal_status_weight, marginal_vital_value};
 
-/// 模拟支援卡随机事件的基础属性/PT 强度（对齐旧 `UmaAi/Game.cpp`）
-const SUPPORT_EVENT_STRENGTH: i32 = 20;
-/// 模拟支援卡随机事件每回合触发概率（对齐 `GameConstants::EventProb`）
-const SUPPORT_EVENT_PROB: f64 = 0.25;
+/// 全局只读事件与常量缓存（首次初始化，消除热路径 `Data::get()`、线性扫表与 `EventData` 克隆）
+pub(crate) struct CachedEventData {
+    pub(crate) event_dist: [f64; 4],
+    pub(crate) hint_attr: f64,
+    pub(crate) extra_train: f64,
+    pub(crate) base_hint_rate: f64,
+    pub(crate) max_hint_per_card: i32,
+    pub(crate) hint_event_value: [[i32; 6]; 5],
+    pub(crate) no_event_mask: u128,
+    pub(crate) story_by_turn: Vec<Vec<&'static EventData>>,
+    pub(crate) has_random_story: bool,
+    pub(crate) card_events: &'static [EventData],
+    pub(crate) uma_events: &'static [EventData],
+    pub(crate) drop_motivation: Option<&'static EventData>,
+}
+
+/// 获取全局只读事件缓存（未初始化 `Data` 时返回 `None`）
+#[inline]
+pub(crate) fn cached_event_data() -> Option<&'static CachedEventData> {
+    static CACHE: OnceLock<CachedEventData> = OnceLock::new();
+    if let Some(c) = CACHE.get() {
+        return Some(c);
+    }
+    let data = umaai_core::Data::get().ok()?;
+    let mut no_event_mask = 0u128;
+    for &t in &data.consts.no_event_turns {
+        if (0..128).contains(&t) {
+            no_event_mask |= 1u128 << (t as u32);
+        }
+    }
+    let mut story_by_turn: Vec<Vec<&'static EventData>> = vec![Vec::new(); 80];
+    let mut has_random_story = false;
+    for ev in &data.events.story_events {
+        match &ev.trigger {
+            TriggerType::Random { .. } => has_random_story = true,
+            TriggerType::Code => {}
+            TriggerType::Fixed { turns } => {
+                for &t in turns {
+                    if (0..80).contains(&t) {
+                        story_by_turn[t as usize].push(ev);
+                    }
+                }
+            }
+        }
+    }
+    let mut hint_event_value = [[0i32; 6]; 5];
+    for (dst, src) in hint_event_value
+        .iter_mut()
+        .zip(data.consts.hint_event_value.iter())
+    {
+        *dst = *src;
+    }
+    let built = CachedEventData {
+        event_dist: data.consts.get_event_distribution(),
+        hint_attr: data.event_prob("hint_attr").unwrap_or(0.167).clamp(0.0, 1.0),
+        extra_train: data.event_prob("extra_train").unwrap_or(0.15).clamp(0.0, 1.0),
+        base_hint_rate: (data.consts.base_hint_rate / 100.0).clamp(0.0, 1.0),
+        max_hint_per_card: data.consts.max_hint_per_card,
+        hint_event_value,
+        no_event_mask,
+        story_by_turn,
+        has_random_story,
+        card_events: &data.events.card_events,
+        uma_events: &data.events.uma_events,
+        drop_motivation: data.system_event("drop_motivation").ok(),
+    };
+    let _ = CACHE.set(built);
+    CACHE.get()
+}
 
 impl UafGame {
+    /// 零克隆结算单条事件（`person_override` 用于借用静态支援卡事件时指定归属人头）
+    pub(crate) fn apply_event_ref(
+        &mut self,
+        event: &EventData,
+        person_override: Option<usize>,
+        choice: usize,
+        rng: &mut impl Rng,
+    ) -> Result<()> {
+        if let Some(result) = self.base.apply_base_event(event, choice, rng) {
+            self.base.uma.update_flags(&result);
+            if result.value.friendship != 0 {
+                let target =
+                    person_override.or_else(|| self.base.event_person_target(event, &self.persons));
+                if let Some(pid) = target {
+                    self.add_jiban(pid, result.value.friendship);
+                }
+            }
+            for stat in &mut self.base.uma.five_status {
+                if *stat > 1200 {
+                    *stat = (*stat / 2) * 2;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// 抽取可用支援卡连续事件下标（8001 / 8002 / 8003，各上限 5 且后段不超过前段）
+    pub(crate) fn pick_card_event_index(
+        &self,
+        card_events_len: usize,
+        rng: &mut impl Rng,
+    ) -> Option<usize> {
+        let t0 = *self.base.events.get(&8001).unwrap_or(&0);
+        let t1 = *self.base.events.get(&8002).unwrap_or(&0);
+        let t2 = *self.base.events.get(&8003).unwrap_or(&0);
+        let mut avail = [0usize; 3];
+        let mut alen = 0usize;
+        if t0 < 5 && card_events_len > 0 {
+            avail[alen] = 0;
+            alen += 1;
+        }
+        if t1 < t0 && card_events_len > 1 {
+            avail[alen] = 1;
+            alen += 1;
+        }
+        if t2 < t1 && card_events_len > 2 {
+            avail[alen] = 2;
+            alen += 1;
+        }
+        avail[..alen].choose(rng).copied()
+    }
+
+    /// `Stage::Begin` 零克隆事件管线（行为、随机消费与 `generate_events` + `apply_event` 逐位一致）
+    pub(crate) fn run_begin_events<T: Trainer<Self>>(
+        &mut self,
+        trainer: &T,
+        decision: &mut StdRng,
+        rng: &mut impl Rng,
+    ) -> Result<()> {
+        let turn = self.base.turn;
+        let Some(cache) = cached_event_data() else {
+            if turn == 24 {
+                self.handle_ryoka_fixed_event();
+            }
+            return Ok(());
+        };
+        // ① 固定回合事件（O(1) 查表，零克隆）
+        if !cache.has_random_story && (0..80).contains(&turn) {
+            let fixed = &cache.story_by_turn[turn as usize];
+            if !fixed.is_empty() {
+                for &ev in fixed {
+                    if !ev.choices.is_empty() {
+                        let choice = trainer.select_choice(self, &ev.choices, decision)?;
+                        self.apply_event_ref(ev, None, choice, rng)?;
+                    }
+                }
+                if turn == 24 {
+                    self.handle_ryoka_fixed_event();
+                }
+                return Ok(());
+            }
+        } else {
+            let events = self.generate_events(rng);
+            for event in events {
+                if !event.choices.is_empty() {
+                    let choice = trainer.select_choice(self, &event.choices, decision)?;
+                    self.apply_event_ref(&event, None, choice, rng)?;
+                }
+            }
+            if turn == 24 {
+                self.handle_ryoka_fixed_event();
+            }
+            return Ok(());
+        }
+        if turn == 24 {
+            self.handle_ryoka_fixed_event();
+        }
+
+        // ② 合宿与引擎禁事件回合抑制随机事件（O(1) 位掩码）
+        let is_no_event =
+            (0..128).contains(&turn) && ((cache.no_event_mask >> (turn as u32)) & 1) != 0;
+        if turn >= 72 || UafState::is_xiahesu(turn) || is_no_event {
+            return Ok(());
+        }
+
+        // ③ 随机事件分布（栈上采样，直接借用 `&'static EventData` 零克隆）
+        let Ok(bucket) = sample_bucket(&cache.event_dist, rng) else {
+            return Ok(());
+        };
+        match bucket {
+            0 => {
+                let mut buf = [0usize; 8];
+                let mut len = 0usize;
+                for (idx, p) in self.persons.iter().enumerate() {
+                    if p.person_type == PersonType::Card && len < buf.len() {
+                        buf[len] = idx;
+                        len += 1;
+                    }
+                }
+                let Some(&pid) = buf[..len].choose(rng) else {
+                    return Ok(());
+                };
+                if let Some(idx) = self.pick_card_event_index(cache.card_events.len(), rng)
+                    && let Some(ev) = cache.card_events.get(idx)
+                    && !ev.choices.is_empty()
+                {
+                    let choice = trainer.select_choice(self, &ev.choices, decision)?;
+                    self.apply_event_ref(ev, Some(pid), choice, rng)?;
+                }
+            }
+            1 => {
+                let mut avail = [0usize; 32];
+                let mut alen = 0usize;
+                for (i, e) in cache.uma_events.iter().enumerate() {
+                    let ok = if let TriggerType::Random { max_time } = &e.trigger {
+                        *max_time == 0 || *self.base.events.get(&e.id).unwrap_or(&0) < *max_time
+                    } else {
+                        true
+                    };
+                    if ok && alen < avail.len() {
+                        avail[alen] = i;
+                        alen += 1;
+                    }
+                }
+                if let Some(&idx) = avail[..alen].choose(rng)
+                    && let Some(ev) = cache.uma_events.get(idx)
+                    && !ev.choices.is_empty()
+                {
+                    let choice = trainer.select_choice(self, &ev.choices, decision)?;
+                    self.apply_event_ref(ev, None, choice, rng)?;
+                }
+            }
+            2 => {
+                if turn >= 12
+                    && let Some(ev) = cache.drop_motivation
+                    && !ev.choices.is_empty()
+                {
+                    let choice = trainer.select_choice(self, &ev.choices, decision)?;
+                    self.apply_event_ref(ev, None, choice, rng)?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
     /// 点击凉花支援卡后的事件结算（对齐 `Game.cpp:772-799`）
     pub(crate) fn handle_ryoka_click(&mut self, rng: &mut impl Rng) {
         let Some(pid) = self.uaf.ryoka.person_index else {
@@ -19,7 +257,6 @@ impl UafGame {
         };
         if self.uaf.ryoka.stage == 0 {
             self.uaf.ryoka.stage = 1;
-            self.base.uma.max_vital = (self.base.uma.max_vital + 4).min(120);
             self.add_status_friend(0, 5);
             self.add_status_friend(4, 5);
             self.add_jiban(pid, 10);
@@ -76,11 +313,27 @@ impl UafGame {
                 self.add_jiban(pid, 5);
             }
             2 => {
-                // 第 3 段双选项均给干劲 +1：上选项「回 50 体力」vs 下选项「+45 基础速度（满破 +54 速）」
-                let vital_headroom = self.base.uma.max_vital - self.base.uma.vital;
-                let spd_headroom =
-                    self.base.uma.five_status_limit[0] - self.base.uma.five_status[0];
-                if vital_headroom < 25 && spd_headroom >= 35 {
+                // 第 3 段双选项均给干劲 +1：上选项「回 50 体力」vs 下选项「+45 基础速度」按实时边际分择优
+                let vital_gain = (50.0 * self.uaf.ryoka.vital_bonus).floor() as i32;
+                let eff_vital = vital_gain.min((self.base.uma.max_vital - self.base.uma.vital).max(0));
+                let vital_val = f64::from(eff_vital)
+                    * marginal_vital_value(
+                        self.base.turn,
+                        self.base.uma.vital,
+                        self.base.uma.max_vital,
+                    );
+                let spd_gain = (45.0 * self.uaf.ryoka.status_bonus).floor() as i32;
+                let eff_spd = spd_gain.min(
+                    (self.base.uma.five_status_limit[0] - self.base.uma.five_status[0]).max(0),
+                );
+                let spd_val = f64::from(eff_spd)
+                    * marginal_status_weight(
+                        self.base.turn,
+                        self.base.uma.five_status[0],
+                        self.base.uma.five_status_limit[0],
+                    )
+                    * 0.65;
+                if spd_val > vital_val {
                     self.add_status_friend(0, 45);
                 } else {
                     self.add_vital_friend(50);
@@ -95,19 +348,17 @@ impl UafGame {
                 self.add_jiban(pid, 5);
             }
             4 => {
-                // 第 5 段：75% 大成功 / 25% 成功
+                // 第 5 段：75% 大成功 / 25% 成功，均给干劲 +1 与「機先の勝負」Lv1 Hint
                 if rng.random_range(0..4) != 0 {
                     self.add_vital_friend(40);
-                    self.base.uma.add_motivation(1);
                     self.add_status_friend(0, 30);
-                    self.add_jiban(pid, 5);
-                    self.base.uma.skill_pt += 72;
                 } else {
                     self.add_vital_friend(35);
                     self.add_status_friend(0, 15);
-                    self.add_jiban(pid, 5);
-                    self.base.uma.skill_pt += 40;
                 }
+                self.base.uma.add_motivation(1);
+                self.add_jiban(pid, 5);
+                self.base.uma.total_hints += 1;
             }
             other => anyhow::bail!("未知凉花出行段数: {other}"),
         }
@@ -122,13 +373,13 @@ impl UafGame {
         Ok(())
     }
 
-    /// 凉花固定事件（`turn = 23` 年末与 `turn = 77` 终局，对齐 `Game.cpp:801-835`）
+    /// 凉花固定事件（`turn = 24` 经典年新年与 `turn = 77` 终局）
     pub(crate) fn handle_ryoka_fixed_event(&mut self) {
         if self.uaf.ryoka.kind == RyokaKind::None || self.uaf.ryoka.stage < 2 {
             return;
         }
         match self.base.turn {
-            23 => {
+            24 => {
                 self.base.uma.max_vital = (self.base.uma.max_vital + 4).min(120);
                 self.add_vital_friend(10);
                 self.base.uma.add_motivation(1);
@@ -136,7 +387,8 @@ impl UafGame {
                 if let Some(pid) = self.uaf.ryoka.person_index {
                     self.add_jiban(pid, 7);
                 }
-                self.base.uma.skill_pt += 40;
+                // C 新年固定给「末脚」Lv3 Hint
+                self.base.uma.total_hints += 3;
             }
             77 => {
                 if self.uaf.ryoka.outgoing_used >= 5 {
@@ -162,21 +414,30 @@ impl UafGame {
         self.base.uma.skill_pt += pt;
     }
 
-    /// 继承结算（`turn = 29` 与 `turn = 53`，对齐 `Game.cpp:1270-1288`）
+    /// 继承结算（`turn = 29` 与 `turn = 53`，含属性、PT、上限与白因子折扣 Hint）
     fn run_inherit(&mut self, rng: &mut impl Rng) {
         let blue = self.base.inherit.blue_count;
         let extra = self.base.inherit.extra_count;
         let factor = f64::from(rng.random_range(0..65536u32)) / 65536.0 * 2.0;
 
-        for (i, &b) in blue.iter().enumerate().take(5) {
-            self.add_uaf_status(i, b * 6);
+        for i in 0..5 {
+            self.add_uaf_status(i, blue[i] * 6);
             self.add_uaf_status(i, (factor * f64::from(extra[i])).floor() as i32);
         }
         self.base.uma.skill_pt += ((0.5 + 0.5 * factor) * f64::from(extra[5])).floor() as i32;
 
-        for (i, &b) in blue.iter().enumerate().take(5) {
-            self.base.uma.five_status_limit[i] += b * 2;
-            self.base.uma.five_status_limit[i] += rng.random_range(0..8);
+        // 继承白因子折扣等级（与 skill_eval 分母 inherit_skill_count 对齐，经 hint_efficiency 进位入账）
+        let nominal_hints = (factor * SkillEvalConfig::default().inherit_hint_per_wave).max(0.0);
+        if nominal_hints > 0.0 {
+            let scaled = nominal_hints * HINT_EFFICIENCY + f64::from(self.uaf.hint_carry);
+            let eff = scaled.floor().max(0.0) as i32;
+            self.uaf.hint_carry = (scaled - f64::from(eff)) as f32;
+            self.base.uma.total_hints += eff;
+        }
+
+        let limit_gain = self.base.inherit.inherit_limit(rng);
+        for (limit, gain) in self.base.uma.five_status_limit.iter_mut().zip(limit_gain) {
+            *limit += gain;
         }
     }
 
@@ -187,6 +448,8 @@ impl UafGame {
         if self.base.uma.is_race_turn(self.base.turn) {
             if self.base.turn < 72 {
                 self.run_race_reward(3, 45);
+                self.add_vital(-15);
+                self.base.uma.set_race(self.base.turn);
                 if let Some(yayoi_idx) = self
                     .persons
                     .iter()
@@ -205,13 +468,6 @@ impl UafGame {
             }
             23 => {
                 self.run_competition(0)?;
-                let vital_space = self.base.uma.max_vital - self.base.uma.vital;
-                self.handle_ryoka_fixed_event();
-                if vital_space >= 20 {
-                    self.add_vital(20);
-                } else {
-                    self.add_all_uaf_status(5);
-                }
             }
             29 => {
                 self.run_inherit(rng);
@@ -221,11 +477,6 @@ impl UafGame {
             }
             47 => {
                 self.run_competition(2)?;
-                if self.base.uma.max_vital - self.base.uma.vital >= 30 {
-                    self.add_vital(30);
-                } else {
-                    self.add_all_uaf_status(8);
-                }
             }
             48 => {
                 // 福引抽奖
@@ -267,21 +518,28 @@ impl UafGame {
             }
             65 => {
                 self.base.uma.add_motivation(1);
-                self.base.uma.skill_pt += 5;
-                // S9 后固定剧本 Hint（決死の覚悟 Lv1）
-                self.base.uma.total_hints += 1;
+                // S9 后剧本事件：前 4 届运动会均综合优胜（>=12 胜）时发放「決死の覚悟」Lv1 Hint
+                let four_comp_won = self.uaf.win_history[..4].iter().all(|comp| {
+                    comp.iter().flat_map(|c| c.iter()).filter(|&&w| w).count() >= 12
+                });
+                if four_comp_won {
+                    self.base.uma.total_hints += 1;
+                }
             }
             71 => {
                 self.run_competition(4)?;
             }
             73 => {
                 self.run_race_reward(10, 40);
+                self.add_vital(-15);
             }
             75 => {
                 self.run_race_reward(10, 60);
+                self.add_vital(-15);
             }
             77 => {
                 self.run_race_reward(10, 80);
+                self.add_vital(-15);
 
                 // 记者羁绊终局奖励
                 let reporter_fb = self
@@ -315,7 +573,7 @@ impl UafGame {
                 }
                 if all_win {
                     self.add_all_uaf_status(55);
-                    // 原始 PT 140 + 爆熱のキラメキ！Lv3（避免与旧版 +40 PT 折算重复计价）
+                    // 原始 PT 140 + 爆熱のキラメキ！Lv3（移除旧版 total_level >= 1200 重复折算）
                     self.base.uma.skill_pt += 140;
                     self.base.uma.total_hints += 3;
                 } else if all_totally_win {
@@ -325,14 +583,9 @@ impl UafGame {
                     self.base.uma.total_hints += 1;
                 } else {
                     self.add_all_uaf_status(20);
+                    // 原始 PT 70 + バーニングソウル Lv1
                     self.base.uma.skill_pt += 70;
-                }
-
-                // 15 项总等级 1200 档
-                if self.uaf.total_level() >= 1200 {
-                    self.base.uma.skill_pt += 60;
-                } else {
-                    self.base.uma.skill_pt += 20;
+                    self.base.uma.total_hints += 1;
                 }
 
                 // 凉花终局固定事件与结尾基础奖励
@@ -345,7 +598,7 @@ impl UafGame {
         Ok(())
     }
 
-    /// 回合末随机事件（凉花解锁、支援卡/育成马随机事件，对齐 `Game.cpp:1494-1586`）
+    /// 回合末随机事件（凉花出行解锁与熬夜负面事件；支援卡/马娘随机事件已归入 `Stage::Begin` 的 `data/events.json` 管线）
     pub(crate) fn check_random_events(&mut self, rng: &mut impl Rng) {
         if self.base.turn >= 72 {
             return;
@@ -365,45 +618,6 @@ impl UafGame {
             if rng.random_bool(prob.clamp(0.0, 1.0)) {
                 self.handle_ryoka_unlock();
             }
-        }
-
-        // 支援卡随机事件
-        if !self.base.deck.is_empty() && rng.random_bool(SUPPORT_EVENT_PROB) {
-            let card = rng.random_range(0..self.base.deck.len());
-            self.add_jiban(card, 5);
-            let stat = rng.random_range(0..5);
-            self.add_uaf_status(stat, SUPPORT_EVENT_STRENGTH);
-            self.base.uma.skill_pt += SUPPORT_EVENT_STRENGTH;
-
-            let mot_prob = (0.4 * (1.0 - f64::from(self.base.turn) / 78.0)).clamp(0.0, 1.0);
-            if rng.random_bool(mot_prob) {
-                self.base.uma.add_motivation(1);
-            }
-            if rng.random_bool(0.5) {
-                self.add_vital(10);
-            } else if rng.random_bool(0.03) {
-                self.add_vital(-10);
-            }
-            if rng.random_bool(0.03) {
-                self.base.uma.flags.positive_thinking_count += 1;
-            }
-        }
-
-        // 育成马随机事件
-        if rng.random_bool(0.10) {
-            self.add_all_uaf_status(3);
-        }
-        if rng.random_bool(0.10) {
-            self.add_vital(5);
-        }
-        if rng.random_bool(0.02) {
-            self.add_vital(10);
-        }
-        if rng.random_bool(0.02) {
-            self.base.uma.add_motivation(1);
-        }
-        if rng.random_bool(0.04) {
-            self.base.uma.add_motivation(-1);
         }
 
         // 异常状态：夜ふかし気味（每回合 25% 概率触发熬夜负面事件：-10 体力、-1 干劲）

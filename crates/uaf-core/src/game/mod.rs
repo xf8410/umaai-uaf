@@ -72,11 +72,9 @@ impl UafGame {
         race_grades: &[i32],
         data: Arc<UafData>,
     ) -> Result<Self> {
-        let skill_pool_prior = data.skill_pool().build_deck_prior(
-            uma_id,
-            deck_ids,
-            &crate::config::SkillEvalConfig::default(),
-        );
+        let skill_pool_prior = data
+            .skill_pool()
+            .build_deck_prior(uma_id, deck_ids, &crate::config::SkillEvalConfig::default());
         let uaf = UafState {
             is_link_uma: data.is_link_chara(uma_id),
             skill_pool_prior,
@@ -121,26 +119,37 @@ impl UafGame {
     /// 判断动作在当前局面下是否合法
     #[must_use]
     pub fn is_action_legal(&self, action: Action) -> bool {
+        if self.base.uma.is_race_turn(self.base.turn) {
+            return false;
+        }
         match action {
-            Action::Train { train, xiangtan } => xiangtan.is_legal_for_train(
-                self.uaf.training_color,
-                self.uaf.xiangtan_remain,
-                usize::from(train),
-            ),
+            Action::Train { train, xiangtan } => {
+                if let Some(locked) = self.uaf.locked_training
+                    && train != locked
+                {
+                    return false;
+                }
+                xiangtan.is_legal_for_train(
+                    self.uaf.training_color,
+                    self.uaf.xiangtan_remain,
+                    usize::from(train),
+                )
+            }
             Action::Rest => true,
             Action::Outgoing => !UafState::is_xiahesu(self.base.turn),
-            Action::Race => self.base.turn > 12 && self.base.turn < 72,
+            Action::Race => {
+                if self.base.race_grades.is_empty() {
+                    self.base.turn > 12 && self.base.turn < 72
+                } else {
+                    self.base.can_self_race()
+                }
+            }
             Action::Clinic => self.is_ill() && !UafState::is_xiahesu(self.base.turn),
         }
     }
 
     /// 训练结算（委托给 [`train`]）
-    pub(crate) fn do_train(
-        &mut self,
-        train: usize,
-        xiangtan: Xiangtan,
-        rng: &mut impl Rng,
-    ) -> Result<()> {
+    pub(crate) fn do_train(&mut self, train: usize, xiangtan: Xiangtan, rng: &mut impl Rng) -> Result<()> {
         self.execute_train(train, xiangtan, rng)
     }
 
@@ -199,14 +208,29 @@ impl UafGame {
         Ok(())
     }
 
-    /// 自选比赛结算（含赛后加成、体力消耗与干劲概率提升）
+    /// 自选比赛结算（按赛程等级表区分 G1/G2-3/OP 奖励、体力消耗与干劲概率提升）
     pub(crate) fn do_race(&mut self, rng: &mut impl Rng) -> Result<()> {
-        ensure!(
-            self.base.turn > 12 && self.base.turn < 72,
-            "当前回合 {} 不能自选比赛",
-            self.base.turn
-        );
-        self.run_race_reward(2, 35);
+        let can_race = if self.base.race_grades.is_empty() {
+            self.base.turn > 12 && self.base.turn < 72
+        } else {
+            self.base.can_self_race()
+        };
+        ensure!(can_race, "当前回合 {} 不能自选比赛", self.base.turn);
+        if let Some(grade) = self.base.race_grade() {
+            let (rand_stat, basic_pt) = match grade {
+                1 => (10, 45),
+                2 | 3 => (8, 35),
+                _ => (5, 30),
+            };
+            let mul = 1.0 + 0.01 * f64::from(self.base.uma.race_bonus);
+            let stat = (f64::from(rand_stat) * mul).floor() as i32;
+            let pt = (f64::from(basic_pt) * mul).floor() as i32;
+            let idx = rng.random_range(0..5);
+            self.add_uaf_status(idx, stat);
+            self.base.uma.skill_pt += pt;
+        } else {
+            self.run_race_reward(2, 35);
+        }
         self.add_vital(-15);
         if rng.random_range(0..10) == 0 {
             self.base.uma.add_motivation(1);
@@ -221,6 +245,31 @@ impl UafGame {
         self.strategy = StrategyRng::for_turn(self.base.master(), self.base.turn as u64);
     }
 
+    /// 将当前局面的全部合法动作写入固定栈缓冲，返回写入条数（零堆分配）
+    #[must_use]
+    pub(crate) fn list_actions_into(&self, buf: &mut [Action; MAX_ACTION_TYPE]) -> usize {
+        if self.base.uma.is_race_turn(self.base.turn) {
+            return 0;
+        }
+        let mut len = 0usize;
+        for xiangtan in Xiangtan::ALL {
+            for train in 0..5u8 {
+                let act = Action::Train { train, xiangtan };
+                if self.is_action_legal(act) {
+                    buf[len] = act;
+                    len += 1;
+                }
+            }
+        }
+        for act in [Action::Rest, Action::Outgoing, Action::Race, Action::Clinic] {
+            if self.is_action_legal(act) {
+                buf[len] = act;
+                len += 1;
+            }
+        }
+        len
+    }
+
     /// 单阶段推进
     pub(crate) fn stage_body<T: Trainer<Self>>(
         &mut self,
@@ -232,19 +281,14 @@ impl UafGame {
         match self.stage {
             Stage::Begin => {
                 self.distribute_turn(&mut streams.turn_fixed)?;
-                let events = self.generate_events(&mut streams.event);
-                for event in events {
-                    if !event.choices.is_empty() {
-                        let choice = trainer.select_choice(self, &event.choices, decision)?;
-                        self.apply_event(&event, choice, &mut streams.event)?;
-                    }
-                }
+                self.run_begin_events(trainer, decision, &mut streams.event)?;
             }
             Stage::Train => {
                 // 生涯 / URA 比赛回合跳过训练决策，由 Stage::End 固定事件结算
                 if !self.base.uma.is_race_turn(self.base.turn) {
-                    let actions = self.list_actions()?;
-                    let selection = trainer.select_action(self, &actions, decision)?;
+                    let mut actions = [Action::Rest; MAX_ACTION_TYPE];
+                    let len = self.list_actions_into(&mut actions);
+                    let selection = trainer.select_action(self, &actions[..len], decision)?;
                     self.apply_action(&actions[selection], strategy)?;
                 }
             }
@@ -259,11 +303,5 @@ impl UafGame {
 
 /// 从引擎配置与剧本资产装配一局 UAF 局面
 pub fn build_game(cfg: &Config, data: Arc<UafData>) -> Result<UafGame> {
-    UafGame::newgame(
-        cfg.sim.uma,
-        &cfg.sim.cards,
-        cfg.inherit(),
-        cfg.race_grades()?,
-        data,
-    )
+    UafGame::newgame(cfg.sim.uma, &cfg.sim.cards, cfg.inherit(), cfg.race_grades()?, data)
 }

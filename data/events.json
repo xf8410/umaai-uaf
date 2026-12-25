@@ -159,6 +159,35 @@
                     }
                 }]
             ]
+        },
+        {
+            "id": 5010,
+            "name": "大胃王",
+            "trigger": { "type": "Random", "max_time": 3 },
+            "player_select": true,
+            "choices": [
+                [{ "value": {
+                    "vital": 10,
+                    "status_pt": [ 0, 0, 0, 0, 0, 5 ]
+                } }],
+                [{
+                    "result": 1,
+                    "prob": 33,
+                    "value": {
+                        "vital": 30,
+                        "status_pt": [ 0, 0, 0, 0, 0, 10 ]
+                    },
+                    "add_flags": { "ill": 1 }
+                },
+                {
+                    "result": 1,
+                    "prob": 67,
+                    "value": {
+                        "vital": 30,
+                        "status_pt": [ 0, 0, 0, 0, 0, 10 ]
+                    }
+                }]
+            ]
         }
     ],
     "card_events": [
@@ -199,146 +228,160 @@
                     "hint_level": 6
                 }
             }]]
-        } 
+        }
     ],
     "friend_events": {
         "first": {
-            "id": 809050001,
-            "name": "極楽への誘い",
+            "id": 809044001,
+            "name": "都留岐凉花-初回",
             "trigger": { "type": "Random", "max_time": 1 },
             "choices": [[{
                 "value": {
-                    "status_pt": [ 0, 0, 9, 9, 9, 0 ],
+                    "status_pt": [ 5, 0, 0, 0, 5, 0 ],
                     "motivation": 1,
-                    "friendship": 10,
-                    "max_vital": 4
+                    "friendship": 10
                 }
-            }]]          
+            }]]
         },
         "click": {
-            "id": 809050032,
-            "name": "存分に励みな！",
+            "id": 809044032,
+            "name": "都留岐凉花-お疲れ様",
             "trigger": { "type": "Random", "max_time": 99 },
             "choices": [[{
                 "value": {
-                    "status_pt": [ 0, 0, 0, 0, 0, 9 ],
+                    "vital": 7,
                     "friendship": 5
                 }
             }]]
         },
         "out": {
-            "id": 809050004,
-            "name": "湯煙サスペンス劇場～女将・保科健子～",
+            "id": 809044004,
+            "name": "都留岐凉花-お出かけ開始",
             "trigger": { "type": "Random", "max_time": 1 },
             "player_select": true,
             "choices": [[{
                 "value": {
-                    "status_pt": [ 10, 0, 0, 0, 0, 0 ],
-                    "friendship": 5,
+                    "vital": 20,
+                    "max_vital": 4,
                     "motivation": 1,
-                    "vital": 20
-                }}],
-                [{
-                    "value": {
-                        "status_pt": [ 4, 4, 4, 4, 4, 0 ],
-                        "friendship": 5,
-                        "motivation": 1,
-                        "hint_level": 5
-                    }
-                }]
-            ]            
+                    "friendship": 5
+                }
+            }],
+            [{
+                "value": {
+                    "status_pt": [ 30, 0, 30, 0, 0, 0 ],
+                    "friendship": -5
+                }
+            }]]
         },
         "newyear": {
-            "id": 809050021,
-            "name": "健子との絆・新春温泉奮闘記",
+            "id": 809044021,
+            "name": "都留岐凉花-C新年",
             "trigger": { "type": "Fixed", "turns": [24] },
             "choices": [[{
                 "value": {
-                    "status_pt": [ 0, 12, 12, 12, 0, 0 ],
+                    "status_pt": [ 10, 0, 0, 0, 0, 0 ],
+                    "vital": 10,
                     "max_vital": 4,
                     "motivation": 1,
                     "hint_level": 3,
-                    "friendship": 5
+                    "friendship": 7
                 }
-            }]]           
+            }]]
         },
         "1": {
-            "id": 809050011,
-            "name": "牌で語る",
+            "id": 809044011,
+            "name": "都留岐凉花-お出かけ1",
             "trigger": { "type": "Random", "max_time": 1 },
             "choices": [[{
                 "value": {
-                    "status_pt": [ 15, 0, 15, 0, 15, 22 ],
-                    "friendship": 5,
+                    "status_pt": [ 15, 0, 0, 0, 0, 0 ],
+                    "vital": 35,
                     "motivation": 1,
-                    "max_vital": 4
+                    "friendship": 5
                 }
-            }]]           
+            }]]
         },
         "2": {
-            "id": 809050012,
-            "name": "ねっ、女将♪",
+            "id": 809044012,
+            "name": "都留岐凉花-お出かけ2",
             "trigger": { "type": "Random", "max_time": 1 },
             "choices": [[{
                 "value": {
-                    "status_pt": [ 0, 25, 0, 0, 0, 20 ],
-                    "friendship": 5,
+                    "status_pt": [ 10, 0, 0, 0, 10, 0 ],
+                    "vital": 30,
                     "motivation": 1,
-                    "hint_level": 2
+                    "friendship": 5
                 }
-            }]]         
+            }]]
         },
         "3": {
-            "id": 809050013,
-            "name": "くゆる、あの日々",
+            "id": 809044013,
+            "name": "都留岐凉花-お出かけ3",
             "trigger": { "type": "Random", "max_time": 1 },
             "player_select": true,
-            "choices": [[
-                { "value": {
-                    "friendship": 5,
+            "choices": [[{
+                "value": {
                     "vital": 50,
-                    "motivation": 1
-                }}],
-                [{ "value": {
-                    "status_pt": [ 12, 12, 12, 12, 12, 10 ],
-                    "friendship": 5,
-                    "motivation": 1
-                }}]
-            ]         
+                    "motivation": 1,
+                    "friendship": 7
+                }
+            }],
+            [{
+                "value": {
+                    "status_pt": [ 45, 0, 0, 0, 0, 0 ],
+                    "motivation": 1,
+                    "friendship": 7
+                }
+            }]]
         },
         "4": {
-            "id": 809050014,
-            "name": "どんな道を選ぼうと",
+            "id": 809044014,
+            "name": "都留岐凉花-お出かけ4",
             "trigger": { "type": "Random", "max_time": 1 },
             "choices": [[{
                 "value": {
-                    "status_pt": [ 15, 0, 20, 0, 0, 25 ],
-                    "motivation": 1
+                    "status_pt": [ 25, 0, 0, 0, 0, 0 ],
+                    "vital": 30,
+                    "motivation": 1,
+                    "friendship": 5
                 }
-            }]]        
+            }]]
         },
         "5": {
-            "id": 809050015,
-            "name": "純情すぎる若人に",
+            "id": 809044015,
+            "name": "都留岐凉花-お出かけ5",
             "trigger": { "type": "Random", "max_time": 1 },
             "choices": [[{
-                    "value": {
-                        "status_pt": [ 20, 0, 0, 25, 0, 30 ],
-                        "motivation": 1,
-                        "hint_level": 3
-                    }
+                "prob": 75,
+                "value": {
+                    "status_pt": [ 30, 0, 0, 0, 0, 0 ],
+                    "vital": 40,
+                    "motivation": 1,
+                    "friendship": 5,
+                    "hint_level": 1
                 }
-            ]] 
+            },
+            {
+                "prob": 25,
+                "value": {
+                    "status_pt": [ 15, 0, 0, 0, 0, 0 ],
+                    "vital": 35,
+                    "motivation": 1,
+                    "friendship": 5,
+                    "hint_level": 1
+                }
+            }]]
         },
         "end": {
-            "id": 809050023,
-            "name": "ゆこまよいとこ、なんどでも……",
+            "id": 809044023,
+            "name": "都留岐凉花-终局",
             "trigger": { "type": "Fixed", "turns": [78] },
             "choices": [[{
                 "value": {
-                    "status_pt": [ 0, 0, 10, 10, 10, 40 ]
+                    "status_pt": [ 30, 0, 0, 0, 30, 45 ]
                 }
-            }]]           
+            }]]
         }
     },
     "system_events": {

@@ -14,8 +14,7 @@ use rand::rngs::StdRng;
 use serde::Serialize;
 use uaf_core::game::{Action, Color, Stage, TrainingPreview};
 use uaf_core::heads::distilled_head::{
-    DISTILLED_CAND_DIM, DISTILLED_STATE_DIM, action_group, extract_cand_features,
-    extract_state_features,
+    DISTILLED_CAND_DIM, DISTILLED_STATE_DIM, action_group, extract_cand_features, extract_state_features,
 };
 use uaf_core::search::search_root_with_trainer;
 use uaf_core::{UafConfig, UafData, UafTrainer, build_game, value};
@@ -32,12 +31,14 @@ struct DistillCandSample {
     sample_n: usize,
     base_score: f64,
     target_ce: f64,
+    target_mean: f64,
     candidate_n: usize,
     cand: [f32; DISTILLED_CAND_DIM],
 }
 
 #[derive(Serialize)]
 struct DistillDecisionSample {
+    deck: String,
     seed: u64,
     turn: i32,
     best_idx: usize,
@@ -53,6 +54,8 @@ fn main() -> Result<()> {
     let mut seed: u64 = 20261223;
     let mut out_path = PathBuf::from("data/distill_samples.jsonl");
     let mut no_distilled = false;
+    let mut policy_path: Option<PathBuf> = None;
+    let mut decks_spec: Option<String> = None;
 
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -84,6 +87,14 @@ fn main() -> Result<()> {
             "--no-distilled" => {
                 no_distilled = true;
             }
+            "--policy" => {
+                policy_path = Some(PathBuf::from(
+                    args.next().ok_or_else(|| anyhow!("--policy 需要权重文件路径"))?,
+                ));
+            }
+            "--decks" => {
+                decks_spec = Some(args.next().ok_or_else(|| anyhow!("--decks 需要预设列表或 all"))?);
+            }
             other => return Err(anyhow!("未知参数: {other}")),
         }
     }
@@ -97,21 +108,42 @@ fn main() -> Result<()> {
         uaf_cfg.trainer.use_distilled = false;
     }
 
-    let rollout_trainer = UafTrainer::load_from_data_dir(uaf_cfg.clone(), DATA_ROOT)?;
+    let rollout_trainer = if let Some(ref p) = policy_path {
+        let policy = uaf_core::heads::distilled_head::DistilledPolicy::load_file(p)?;
+        UafTrainer::with_distilled(uaf_cfg.clone(), Some(policy))
+    } else {
+        UafTrainer::load_from_data_dir(uaf_cfg.clone(), DATA_ROOT)?
+    };
     if let Some(parent) = out_path.parent()
         && !parent.as_os_str().is_empty()
     {
         std::fs::create_dir_all(parent)?;
     }
-    let file = File::create(&out_path)
-        .with_context(|| format!("创建输出文件失败: {}", out_path.display()))?;
+    let file = File::create(&out_path).with_context(|| format!("创建输出文件失败: {}", out_path.display()))?;
     let mut writer = BufWriter::new(file);
+    let presets = match decks_spec {
+        Some(ref spec) => uaf_tools::parse_deck_presets(spec)?,
+        None => Vec::new(),
+    };
+    if !presets.is_empty() {
+        let names: Vec<&str> = presets.iter().map(|p| p.name).collect();
+        eprintln!("[distill] multi-deck mode: {} (total games={})", names.join(","), games);
+    }
+
     let mut total_samples: usize = 0;
     let mut ess_warnings: usize = 0;
 
     for g in 0..games {
         let game_seed = seed.wrapping_add(g as u64);
-        let mut game = build_game(&cfg, data.clone())?;
+        let (deck_name, game_cfg) = if presets.is_empty() {
+            ("default".to_string(), cfg.clone())
+        } else {
+            let preset = presets[g % presets.len()];
+            let mut c = cfg.clone();
+            c.sim.cards = preset.cards.to_vec();
+            (preset.name.to_string(), c)
+        };
+        let mut game = build_game(&game_cfg, data.clone())?;
         game.set_rule_master(game_seed);
         let mut decision = StdRng::seed_from_u64(game_seed ^ 0xDEAD_BEEF_1234_5678);
 
@@ -122,8 +154,7 @@ fn main() -> Result<()> {
                     let turn_seed = game_seed
                         .wrapping_mul(0x9E37_79B9_7F4A_7C15)
                         .wrapping_add(game.turn() as u64);
-                    let out =
-                        search_root_with_trainer(&game, &uaf_cfg, &rollout_trainer, turn_seed)?;
+                    let out = search_root_with_trainer(&game, &uaf_cfg, &rollout_trainer, turn_seed)?;
                     if out.ess_warning {
                         ess_warnings += 1;
                     }
@@ -145,8 +176,7 @@ fn main() -> Result<()> {
 
                     for (idx, &action) in actions.iter().enumerate() {
                         let sample_n = out.candidate_n[idx];
-                        if filter_coarse && !out.fine_indices.contains(&idx) && idx != out.best_idx
-                        {
+                        if filter_coarse && !out.fine_indices.contains(&idx) && idx != out.best_idx {
                             continue;
                         }
                         if idx == out.best_idx {
@@ -155,9 +185,8 @@ fn main() -> Result<()> {
                         let (colors, preview_opt) = match action {
                             Action::Train { xiangtan, .. } => {
                                 let xt_idx = xiangtan as usize;
-                                let c = *cached_colors[xt_idx].get_or_insert_with(|| {
-                                    xiangtan.apply_to_colors(game.uaf.training_color)
-                                });
+                                let c = *cached_colors[xt_idx]
+                                    .get_or_insert_with(|| xiangtan.apply_to_colors(game.uaf.training_color));
                                 let p = cached_previews[xt_idx]
                                     .get_or_insert_with(|| game.preview_training_with_colors(c));
                                 (c, Some(&*p))
@@ -177,6 +206,7 @@ fn main() -> Result<()> {
                             sample_n,
                             base_score: base_scores[idx],
                             target_ce: out.candidate_ce[idx],
+                            target_mean: out.candidate_means[idx],
                             candidate_n: out.candidate_n[idx],
                             cand,
                         });
@@ -184,6 +214,7 @@ fn main() -> Result<()> {
 
                     if candidates.len() >= 2 {
                         let record = DistillDecisionSample {
+                            deck: deck_name.clone(),
                             seed: game_seed,
                             turn: game.turn(),
                             best_idx: remapped_best_idx,

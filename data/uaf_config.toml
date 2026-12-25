@@ -6,18 +6,20 @@ use_distilled = true
 [search]
 scheme = "race"
 search_n = 8192
-# 峰值回合合法动作超过该阈值时，先做低预算全量 CRN 粗筛并保送 argmax
-coarse_threshold = 20
-coarse_n = 48
-coarse_keep = 14
+# 峰值回合合法动作超过该阈值时，先做低预算 CRN 粗筛并保送 argmax
+coarse_threshold = 10
+# 粗筛前按策略分（手写 + 蒸馏）预剪上限（仅在蒸馏头启用时生效；0 = 关闭；必保送 policy_argmax）
+coarse_prefilter = 16
+coarse_n = 24
+coarse_keep = 6
 # 中选动作独立无偏重评样本数（0 = 关闭；>0 时用独立种子对中选动作重跑以消除 selection bias）
 unbiased_eval_n = 0
 
 [search.apex]
 enabled = true
-# 按 UAF 蒸馏+搜索实测终局分分布（约 40,000–43,000）标定
-temperature = 2500.0
-ref_score = 40000.0
+# 按 4 套当期 UAF 卡组 + 机制对齐后 search_n=1024 实测终局分分布标定
+temperature = 1500.0
+ref_score = 38500.0
 # Kish 有效样本比例（ESS / N）低于该阈值时触发退化告警
 min_ess_ratio = 0.15
 
@@ -26,26 +28,27 @@ enabled = true
 # 当 data/cardSkillPool.json 缺失时的静态先验回退（6 卡 + 固有 + 剧本固定 + 继承）
 pool_skill_count = 75.0
 pool_base_cost = 12500.0
-# 动态技能池建模参数（配合 cardSkillPool.json 与在线 skillHints）
+# 动态技能池建模参数（按 4 套 UAF 卡组 2.5K–5K PT 精确最优购技能背包曲线拟合，配合 cardSkillPool.json 与在线 skillHints）
 inherit_skill_count = 15.0
-post_inherit_fixed_tail = 5.0
-fallback_card_dedup_ratio = 0.72
-fallback_base_cost = 180.0
-knee_ratio = 0.78
-k_hi = 2.15
-k_lo = 1.45
-tail_slope = 0.35
+inherit_hint_per_wave = 12.0
+post_inherit_fixed_tail = 7.0
+fallback_card_dedup_ratio = 0.85
+fallback_base_cost = 165.0
+knee_ratio = 0.33
+k_hi = 1.77
+k_lo = 1.28
+tail_slope = 0.10
 pt_favor_rate = 1.0
 
 [value]
-status_scale = 1.0
-pt_scale = 1.2
-level_scale = 1.0
-competition_urgency_scale = 1.0
-buff_tier_scale = 1.0
-social_scale = 1.0
-hint_scale = 1.0
-vital_cost_scale = 1.2
-fail_penalty_scale = 1.0
-xiangtan_cost_scale = 1.0
-ryoka_outgoing_scale = 1.0
+status_scale = 0.32
+pt_scale = 0.50
+level_scale = 1.00
+competition_urgency_scale = 0.44
+buff_tier_scale = 0.35
+social_scale = 1.04
+hint_scale = 1.00
+vital_cost_scale = 1.20
+fail_penalty_scale = 1.92
+xiangtan_cost_scale = 1.70
+ryoka_outgoing_scale = 0.20

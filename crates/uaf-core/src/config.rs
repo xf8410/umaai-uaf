@@ -52,6 +52,8 @@ pub struct SearchScopeConfig {
     pub search_n: usize,
     /// 合法动作数超过此阈值时启用两阶段 CRN 粗筛
     pub coarse_threshold: usize,
+    /// 两阶段粗筛前的策略先验预剪上限（0 = 关闭预剪，全量进入粗筛；必保送 `policy_argmax`）
+    pub coarse_prefilter: usize,
     /// 两阶段粗筛每候选样本数
     pub coarse_n: usize,
     /// 两阶段粗筛保留进入精筛的候选上限
@@ -74,6 +76,8 @@ pub struct SkillEvalConfig {
     pub pool_base_cost: f64,
     /// 继承新增技能数先验
     pub inherit_skill_count: f64,
+    /// 每次继承期望新增白因子折扣等级（两次继承合计 ×2，与 `inherit_skill_count` 分子分母对齐）
+    pub inherit_hint_per_wave: f64,
     /// 第三年继承后固定尾部新增技能数估计
     pub post_inherit_fixed_tail: f64,
     /// 缺失卡技能数去重系数
@@ -155,6 +159,7 @@ pub struct SearchScopeConfigOverlay {
     scheme: Option<SearchSchemeKind>,
     search_n: Option<usize>,
     coarse_threshold: Option<usize>,
+    coarse_prefilter: Option<usize>,
     coarse_n: Option<usize>,
     coarse_keep: Option<usize>,
     unbiased_eval_n: Option<usize>,
@@ -168,6 +173,7 @@ pub struct SkillEvalConfigOverlay {
     pool_skill_count: Option<f64>,
     pool_base_cost: Option<f64>,
     inherit_skill_count: Option<f64>,
+    inherit_hint_per_wave: Option<f64>,
     post_inherit_fixed_tail: Option<f64>,
     fallback_card_dedup_ratio: Option<f64>,
     fallback_base_cost: Option<f64>,
@@ -223,6 +229,9 @@ impl OverlayConfig for UafConfig {
             if let Some(th) = s.coarse_threshold {
                 self.search.coarse_threshold = th;
             }
+            if let Some(pf) = s.coarse_prefilter {
+                self.search.coarse_prefilter = pf;
+            }
             if let Some(cn) = s.coarse_n {
                 self.search.coarse_n = cn;
             }
@@ -259,6 +268,9 @@ impl OverlayConfig for UafConfig {
             }
             if let Some(v) = se.inherit_skill_count {
                 self.skill_eval.inherit_skill_count = v;
+            }
+            if let Some(v) = se.inherit_hint_per_wave {
+                self.skill_eval.inherit_hint_per_wave = v;
             }
             if let Some(v) = se.post_inherit_fixed_tail {
                 self.skill_eval.post_inherit_fixed_tail = v;
@@ -386,6 +398,10 @@ impl UafConfig {
             "skill_eval.pool_base_cost 必须 > 0"
         );
         ensure!(
+            se.inherit_hint_per_wave.is_finite() && se.inherit_hint_per_wave >= 0.0,
+            "skill_eval.inherit_hint_per_wave 必须为有限非负数"
+        );
+        ensure!(
             se.knee_ratio.is_finite() && se.knee_ratio > 0.0 && se.knee_ratio < 1.0,
             "skill_eval.knee_ratio 必须在 (0, 1) 内"
         );
@@ -430,13 +446,14 @@ impl Default for SkillEvalConfig {
             pool_skill_count: 75.0,
             pool_base_cost: 12500.0,
             inherit_skill_count: 15.0,
-            post_inherit_fixed_tail: 5.0,
-            fallback_card_dedup_ratio: 0.72,
-            fallback_base_cost: 180.0,
-            knee_ratio: 0.78,
-            k_hi: 2.15,
-            k_lo: 1.45,
-            tail_slope: 0.35,
+            inherit_hint_per_wave: 12.0,
+            post_inherit_fixed_tail: 7.0,
+            fallback_card_dedup_ratio: 0.85,
+            fallback_base_cost: 165.0,
+            knee_ratio: 0.33,
+            k_hi: 1.77,
+            k_lo: 1.28,
+            tail_slope: 0.10,
             pt_favor_rate: 1.0,
         }
     }
@@ -445,17 +462,17 @@ impl Default for SkillEvalConfig {
 impl Default for ValueWeightsConfig {
     fn default() -> Self {
         Self {
-            status_scale: 1.0,
-            pt_scale: 1.2,
-            level_scale: 1.0,
-            competition_urgency_scale: 1.0,
-            buff_tier_scale: 1.0,
-            social_scale: 1.0,
-            hint_scale: 1.0,
-            vital_cost_scale: 1.2,
-            fail_penalty_scale: 1.0,
-            xiangtan_cost_scale: 1.0,
-            ryoka_outgoing_scale: 1.0,
+            status_scale: 0.32,
+            pt_scale: 0.50,
+            level_scale: 1.00,
+            competition_urgency_scale: 0.44,
+            buff_tier_scale: 0.35,
+            social_scale: 1.04,
+            hint_scale: 1.00,
+            vital_cost_scale: 1.20,
+            fail_penalty_scale: 1.92,
+            xiangtan_cost_scale: 1.70,
+            ryoka_outgoing_scale: 0.20,
         }
     }
 }
@@ -469,14 +486,15 @@ impl Default for UafConfig {
             search: SearchScopeConfig {
                 scheme: SearchSchemeKind::Race,
                 search_n: 8192,
-                coarse_threshold: 20,
-                coarse_n: 48,
-                coarse_keep: 14,
+                coarse_threshold: 10,
+                coarse_prefilter: 16,
+                coarse_n: 24,
+                coarse_keep: 6,
                 unbiased_eval_n: 0,
                 apex: ApexConfig {
                     enabled: true,
-                    temperature: 2500.0,
-                    ref_score: 40000.0,
+                    temperature: 1500.0,
+                    ref_score: 38500.0,
                     min_ess_ratio: 0.15,
                 },
             },

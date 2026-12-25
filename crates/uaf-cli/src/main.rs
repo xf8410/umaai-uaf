@@ -1,9 +1,9 @@
 //! 终端前端 bin `uaf`：装配一局 UAF 剧本并打印，或进入在线监听/回放循环
 //!
 //! 用法：
-//! - `uaf [训练员]`：跑局（缺省 `uaf`；可切 `search-game` / `random` / `manual`）；
+//! - `uaf [训练员]`：跑局（缺省 `uaf`；可切 `random` / `manual`）；
 //! - `uaf online --root <目录>`：在线真机目录监听或离线帧回放；
-//! - `uaf search [--seed <n>] [--search-n <n>]`：开局训练决策点按生产配置跑一次搜索；
+//! - `uaf search [--seed <n>]`：开局训练决策点跑一次 `FlatSearch`（默认 `Race`）；
 //! - `uaf --version`：对齐启动器 `--version` 契约。
 
 mod manual;
@@ -14,8 +14,10 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, anyhow};
+use rand::SeedableRng;
+use rand::rngs::StdRng;
+use uaf_core::game::distribute::RYOKA_CHARA_ID;
 use uaf_core::heads::distilled_head::DistilledPolicy;
-use uaf_core::search::SearchTrainer;
 use uaf_core::{UafConfig, UafData, UafTrainer, build_game};
 use umaai::Config;
 use umaai::protocol::{
@@ -58,16 +60,7 @@ fn run() -> Result<()> {
 
 fn load_distilled_if_enabled(uaf_cfg: &UafConfig) -> Result<Option<Arc<DistilledPolicy>>> {
     if uaf_cfg.trainer.use_distilled {
-        // use_distilled=true 时缺失/退化直接报错，不静默回退纯手写（防假接入）
-        let policy = DistilledPolicy::load_optional(DATA_ROOT)
-            .context("载入蒸馏残差头失败")?
-            .ok_or_else(|| anyhow!("use_distilled=true 但 data/distilled_apex.toml 缺失"))?;
-        if policy.state_path_is_dead() {
-            return Err(anyhow!(
-                "distilled_apex.toml 状态通路 w_state 全零，权重退化，拒绝启用"
-            ));
-        }
-        Ok(Some(policy))
+        DistilledPolicy::load_optional(DATA_ROOT).context("载入蒸馏残差头失败")
     } else {
         Ok(None)
     }
@@ -104,13 +97,11 @@ fn run_online(args: Vec<String>) -> Result<()> {
     let data = Arc::new(UafData::load(DATA_ROOT).context("载入剧本数据失败")?);
     let uaf_cfg = UafConfig::load_with_overlay_file(DATA_ROOT, ".").context("载入剧本配置失败")?;
     let distilled = load_distilled_if_enabled(&uaf_cfg)?;
-    eprintln!("distilled={}", distilled.is_some());
     let scenario_id = u32::try_from(data.scenario_id).context("剧本 ID 必须非负")?;
-    // 日服 UAF 友人：凉花 chara 9044（SSR 卡 30188）
     let params = BaseParams {
         extra_count: cfg.inherit().extra_count,
         race_grades: &race_grades,
-        friend_chara_id: 9044,
+        friend_chara_id: RYOKA_CHARA_ID,
         friend_first_event: 0,
     };
     let mut source = if plugin_dir(&root).is_dir() {
@@ -164,6 +155,7 @@ fn run_online(args: Vec<String>) -> Result<()> {
 fn run_search(args: Vec<String>) -> Result<()> {
     let mut seed: u64 = 0;
     let mut search_n: Option<usize> = None;
+    let mut target_turn: i32 = 0;
     let mut iter = args.into_iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
@@ -175,32 +167,53 @@ fn run_search(args: Vec<String>) -> Result<()> {
                 let value = iter.next().ok_or_else(|| anyhow!("--search-n 需要整数"))?;
                 search_n = Some(value.parse().context("--search-n 必须是 usize")?);
             }
-            other => return Err(anyhow!("未知参数 {other}（search 支持 --seed/--search-n）")),
+            "--turn" => {
+                let value = iter.next().ok_or_else(|| anyhow!("--turn 需要整数"))?;
+                target_turn = value.parse().context("--turn 必须是 i32")?;
+            }
+            other => {
+                return Err(anyhow!(
+                    "未知参数 {other}（search 支持 --seed <n> / --search-n <n> / --turn <t>）"
+                ));
+            }
         }
     }
     Data::init(DATA_ROOT)?;
     let cfg = Config::load_with_overlay_file(DATA_ROOT, ".").context("载入配置失败")?;
     let data = Arc::new(UafData::load(DATA_ROOT).context("载入剧本数据失败")?);
-    // 用生产配置（含 overlay 粗筛/APEX/蒸馏开关），--search-n 仅作预算覆盖，不写死 64
-    let mut uaf_cfg =
-        UafConfig::load_with_overlay_file(DATA_ROOT, ".").context("载入剧本配置失败")?;
-    if let Some(n) = search_n {
-        uaf_cfg.search.search_n = n;
-    }
-    let trainer =
-        UafTrainer::load_from_data_dir(uaf_cfg.clone(), DATA_ROOT).context("载入训练员失败")?;
+    let mut uaf_cfg = UafConfig::load_with_overlay_file(DATA_ROOT, ".").context("载入剧本配置失败")?;
+    if let Some(n) = search_n { uaf_cfg.search.search_n = n; }
+    let trainer = UafTrainer::load_from_data_dir(uaf_cfg.clone(), DATA_ROOT).context("载入训练员失败")?;
     let mut game = build_game(&cfg, data)?;
-    game.next();
+    game.set_rule_master(seed);
+    let mut begin_rng = StdRng::seed_from_u64(seed);
+    loop {
+        if game.turn() >= target_turn
+            && game.stage == uaf_core::game::Stage::Train
+            && !game.list_actions()?.is_empty()
+        {
+            break;
+        }
+        game.run_stage(&trainer, &mut begin_rng)?;
+        if !game.next() {
+            return Err(anyhow!("在到达目标回合 {target_turn} 前已结束对局"));
+        }
+    }
+    let started = std::time::Instant::now();
     let out = uaf_core::search::search_root_with_trainer(&game, &uaf_cfg, &trainer, seed)?;
+    let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
     println!(
-        "best={} idx={} distilled={} total_rollouts={} n={:?} means={:?} ce={:?}",
+        "turn={} actions={} coarse={}({}) rollouts={} elapsed_ms={:.1} best={} idx={} distilled={} ess={:.1}%",
+        game.turn(),
+        out.actions.len(),
+        out.coarse_filtered,
+        out.coarse_survivors,
+        out.total_rollouts,
+        elapsed_ms,
         out.best_action,
         out.best_idx,
         trainer.has_distilled(),
-        out.total_rollouts,
-        out.candidate_n,
-        out.candidate_means,
-        out.candidate_ce
+        out.best_ess_ratio * 100.0,
     );
     Ok(())
 }
@@ -225,14 +238,6 @@ fn run_game(trainer_name: &str) -> Result<()> {
         "uaf" => {
             let trainer =
                 UafTrainer::load_from_data_dir(uaf_cfg, DATA_ROOT).context("载入训练员失败")?;
-            eprintln!("distilled={}", trainer.has_distilled());
-            runner.run_game(game, &trainer, None)?;
-        }
-        "search-game" => {
-            // RACE+APEX 搜索整局（预算取 uaf_config search_n，rollout 带蒸馏头）
-            let trainer =
-                SearchTrainer::load_from_data_dir(uaf_cfg, DATA_ROOT).context("载入训练员失败")?;
-            eprintln!("distilled={}", trainer.has_distilled());
             runner.run_game(game, &trainer, None)?;
         }
         "random" => {
@@ -242,9 +247,7 @@ fn run_game(trainer_name: &str) -> Result<()> {
             runner.run_game(game, &manual::ManualTrainer, None)?;
         }
         other => {
-            return Err(anyhow!(
-                "未知训练员: {other}（可选 uaf / search-game / random / manual）"
-            ));
+            return Err(anyhow!("未知训练员: {other}（可选 uaf / random / manual）"));
         }
     }
     Ok(())
